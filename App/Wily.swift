@@ -623,7 +623,7 @@ private enum WilyDisplayReason: String {
             if (child.origin===base.origin && !child.username && !child.password &&
                 direct(child.href) && child.pathname.toLowerCase().endsWith('.m3u8')) fixed=child.href;
           }
-          return {width,height,fixed};
+          return {width,height,fixed,master:width>=3840 ? text : '',base:response.url || raw};
         } catch (_) { return {}; }
         finally { clearTimeout(timer); abort.abort(); }
       };
@@ -1431,6 +1431,79 @@ private struct CinemaPreferences: View {
 }
 
 
+// Expose only the UHD renditions of a clear master playlist. AVFoundation
+// still fetches the original media, subtitle and audio playlists over HTTPS.
+private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
+    private let payload: Data
+    private let address = URL(string:"sidex-uhd://local/\(UUID().uuidString)/master.m3u8")!
+    private let queue = DispatchQueue(label:"studio.sidex.uhd.master")
+    init?(_ text:String, base:URL) {
+        guard text.utf8.count <= 262144, text.hasPrefix("#EXTM3U"),
+              !text.contains("#EXT-X-SESSION-KEY:"), !text.contains("#EXT-X-KEY:"),
+              !text.contains("#EXT-X-DEFINE:"), !text.contains("#EXT-X-CONTENT-STEERING:") else { return nil }
+        func resolve(_ raw:String) -> String? {
+            guard let url = URL(string:raw,relativeTo:base)?.absoluteURL,
+                  SiteAddress.https(url.absoluteString) != nil else { return nil }
+            return url.absoluteString
+        }
+        var result = ["#EXTM3U"], pending:String?, found = false
+        for line in text.components(separatedBy:.newlines) {
+            let tag = line.trimmingCharacters(in:.whitespaces)
+            if tag.isEmpty || tag == "#EXTM3U" { continue }
+            if tag.hasPrefix("#EXT-X-STREAM-INF:") {
+                pending = tag
+            } else if tag.hasPrefix("#EXT-X-MEDIA:") {
+                var value = tag
+                if let marker = tag.range(of:"URI=\"") {
+                    let begin = marker.upperBound
+                    guard let end = tag[begin...].firstIndex(of:"\""),
+                          let raw = resolve(String(tag[begin..<end])) else { return nil }
+                    value.replaceSubrange(begin..<end,with:raw)
+                }
+                result.append(value)
+            } else if tag.hasPrefix("#EXT-X-VERSION:") || tag == "#EXT-X-INDEPENDENT-SEGMENTS" {
+                result.append(tag)
+            } else if !tag.hasPrefix("#") {
+                guard let attributes = pending else { return nil }
+                pending = nil
+                guard let marker = attributes.range(of:"RESOLUTION=") else { continue }
+                let dims = attributes[marker.upperBound...].prefix { $0 != "," }.split(separator:"x")
+                guard dims.count == 2, let w = Int(dims[0]),let h = Int(dims[1]),
+                      w >= 3840, h >= 1440, let media = resolve(tag) else { continue }
+                result += [attributes,media]
+                found = true
+            }
+        }
+        guard found else { return nil }
+        payload = Data((result.joined(separator:"\n")+"\n").utf8)
+        super.init()
+    }
+
+    func makeAsset() -> AVURLAsset {
+        let asset = AVURLAsset(url:address)
+        asset.resourceLoader.setDelegate(self,queue:queue)
+        return asset
+    }
+
+    func resourceLoader(_ resourceLoader:AVAssetResourceLoader,shouldWaitForLoadingOfRequestedResource request:AVAssetResourceLoadingRequest) -> Bool {
+        guard request.request.url == address else { return false }
+        if let info = request.contentInformationRequest {
+            info.contentType = "public.m3u-playlist"
+            info.contentLength = Int64(payload.count)
+            info.isByteRangeAccessSupported = true
+        }
+        if let data = request.dataRequest {
+            let start = Int(data.currentOffset)
+            guard start >= 0 && start <= payload.count else { return false }
+            let length = data.requestsAllDataToEndOfResource ? payload.count-start : min(payload.count-start,data.requestedLength)
+            guard length >= 0 else { return false }
+            data.respond(with:payload.subdata(in:start..<(start+length)))
+        }
+        request.finishLoading()
+        return true
+    }
+}
+
 // Validate the media dimensions before interrupting the web player.
 @MainActor private final class UltraCheck: ObservableObject {
     @Published var report = ""
@@ -1442,6 +1515,7 @@ private struct CinemaPreferences: View {
     private var ticket = UUID()
     private var source: URL?
     private var parent: URL?
+    private var selectedMaster: UHDMaster?
     private var checkedDuration = 0.0
     private struct Result {
         var label: String
@@ -1450,8 +1524,8 @@ private struct CinemaPreferences: View {
         var adaptive = false
     }
 
-    private func test(_ url:URL, match:Bool, key:UUID) async -> Result {
-        let media = AVURLAsset(url:url)
+    private func test(_ url:URL, match:Bool, key:UUID, master:UHDMaster? = nil) async -> Result {
+        let media = master?.makeAsset() ?? AVURLAsset(url:url)
         asset = media
         let item = AVPlayerItem(asset:media)
         item.preferredForwardBufferDuration = 1
@@ -1523,14 +1597,22 @@ private struct CinemaPreferences: View {
 
 #if DEBUG && targetEnvironment(simulator)
     func sample(_ url:URL) async -> String {
-        let result = await test(url,match:false,key:ticket)
+        guard let (data,response) = try? await URLSession.shared.data(for:URLRequest(url:url,timeoutInterval:6)),
+              let master = UHDMaster(String(decoding:data,as:UTF8.self),base:response.url ?? url) else {
+            return "CHECK Apple UHD playlist unavailable"
+        }
+        defer { withExtendedLifetime(master) {} }
+        let result = await test(url,match:false,key:ticket,master:master)
         var message = (result.playable ? "PASS" : "CHECK") + " Apple UHD master " + result.label
-        let player = AVPlayer(url:url)
+        let player = AVPlayer(playerItem:AVPlayerItem(asset:master.makeAsset()))
         player.isMuted = true
         player.play()
         defer { player.pause() }
         for _ in 0..<90 {
-            if let item = player.currentItem, player.currentTime().seconds > 0.5 && item.presentationSize.width>0 {
+            if let item = player.currentItem, item.status == .failed {
+                return message + " · error " + String((item.error as NSError?)?.code ?? 0)
+            }
+            if let item = player.currentItem, player.currentTime().seconds > 1 && item.presentationSize.width>0 {
                 message += " · playback \(Int(item.presentationSize.width))×\(Int(item.presentationSize.height))"
                 return message
             }
@@ -1628,21 +1710,26 @@ private struct CinemaPreferences: View {
                 if let w = list["width"] as? Int, let h = list["height"] as? Int, w>0 {
                     header = "HLS до \(w)×\(h) · "
                 } else if let code = list["http"] as? Int { header = "HTTP \(code) · " }
-                var attempts = [url]
+                var attempts: [(URL,UHDMaster?)] = [(url,nil)]
                 if let raw = list["fixed"] as? String, let fixed = SiteAddress.https(raw), fixed != url {
-                    attempts.insert(fixed,at:0)
+                    attempts.insert((fixed,nil),at:0)
+                }
+                if let text = list["master"] as? String, let raw = list["base"] as? String,
+                   let base = SiteAddress.https(raw), let filtered = UHDMaster(text,base:base) {
+                    attempts.insert((url,filtered),at:0)
                 }
                 var labels = [String]()
-                for attempt in attempts {
-                    let result = await self.test(attempt,match:blob,key:key)
+                for (attempt,master) in attempts {
+                    let result = await self.test(attempt,match:blob,key:key,master:master)
                     guard self.ticket == key else { return }
                     labels.append(result.label)
                     if result.size.width > best.width { best = result.size }
                     if result.playable {
+                        self.selectedMaster = master
                         self.source = attempt
                         self.parent = url
                         self.report = detail + row + header + result.label +
-                            (result.adaptive ? "\nКачество HLS зависит от сети." : "\nДоступна отдельная дорожка UHD.")
+                            (master != nil ? "\nТолько UHD · звук из исходного плейлиста" : result.adaptive ? "\nКачество HLS зависит от сети." : "\nДоступна отдельная дорожка UHD.")
                         return
                     }
                 }
@@ -1669,7 +1756,7 @@ private struct CinemaPreferences: View {
             web.evaluateJavaScript("window.sidexHandoff('return')",completionHandler:nil)
             return
         }
-        session = UltraSession(url:source,offset:seconds,web:web)
+        session = UltraSession(url:source,offset:seconds,web:web,master:selectedMaster)
     }
 }
 
@@ -1678,9 +1765,11 @@ private struct CinemaPreferences: View {
     let player: AVPlayer
     private weak var web: WKWebView?
     let offset: Double
-    init(url:URL,offset:Double,web:WKWebView) {
+    private let master: UHDMaster?
+    init(url:URL,offset:Double,web:WKWebView,master:UHDMaster?) {
+        self.master = master
         self.web = web; self.offset = offset
-        player = AVPlayer(url:url)
+        player = AVPlayer(playerItem:AVPlayerItem(asset:master?.makeAsset() ?? AVURLAsset(url:url)))
     }
     func finish() {
         let t = player.currentTime().seconds
