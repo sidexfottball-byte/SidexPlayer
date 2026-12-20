@@ -293,7 +293,7 @@ struct Release: Decodable, Identifiable {
     var available: Bool { is_blocked_by_geo != true && is_blocked_by_copyrights != true }
     var movie: Bool { type.value == "MOVIE" }
     var image: URL? {
-        guard let path = poster?.thumbnail ?? poster?.src, path.hasPrefix("/storage/") else { return nil }
+        guard let path = poster?.src ?? poster?.thumbnail, path.hasPrefix("/storage/") else { return nil }
         return URL(string:"https://aniliberty.top" + path)
     }
     func videos(local: [Film]) -> [Film] {

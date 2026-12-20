@@ -186,7 +186,7 @@ private struct Discovery: View {
                                 HStack {
                                     VStack(alignment:.leading) {
                                         Text(film.displayTitle).font(.subheadline.bold()).foregroundStyle(.white)
-                                        Text(film.metadata).font(.caption).foregroundStyle(.secondary)
+                                        Text(film.metadata).font(.caption).foregroundStyle(Color.white.opacity(0.72))
                                     }.multilineTextAlignment(.leading)
                                     Spacer()
                                     Image(systemName:"play.circle.fill").font(.title2)
