@@ -1,0 +1,33 @@
+name: SidexPlayer · unsigned iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: ['astra/sidex-player-mvp']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate catalog and device project
+        run: python3 scripts/validate.py
+      - name: Build unsigned device IPA
+        run: bash scripts/build-unsigned.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SidexPlayer-unsigned
+          path: build/SidexPlayer-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Smoke test on an iPhone simulator
+        run: bash scripts/simulator-smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SidexPlayer-simulator-catalog
+          path: build/Simulator/catalog.png
+          if-no-files-found: error
+          retention-days: 7
