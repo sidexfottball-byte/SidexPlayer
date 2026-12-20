@@ -10,10 +10,7 @@ struct NowPlayingView: View {
     private let paperText = Theme.paper
 
     var body: some View {
-        ZStack {
-            background
-
-            VStack(spacing: 22) {
+        VStack(spacing: 22) {
                 HStack {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.down").font(.headline).foregroundStyle(paperText)
@@ -131,8 +128,9 @@ struct NowPlayingView: View {
                 .glass(cornerRadius: 34)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
-            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { background }
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showAddToPlaylist) {
             if let t = player.current {
@@ -151,7 +149,7 @@ struct NowPlayingView: View {
                 Image(uiImage: img).resizable().scaledToFill()
                     .blur(radius: 60).opacity(0.55)
             } else {
-                SDMark(size: 520, ink: Color.white.opacity(0.05))
+                SDMark(size: 520, ink: Color.white.opacity(0.05), diamond: false)
                     .rotationEffect(.degrees(-10))
                     .offset(x: 80, y: -120)
             }

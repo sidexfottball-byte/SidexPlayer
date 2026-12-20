@@ -12,11 +12,12 @@ enum Theme {
 struct SDMark: View {
     var size: CGFloat
     var ink: Color = Theme.ink
+    var diamond: Bool = true
 
     var body: some View {
         ZStack {
             Image("SDGlyph").resizable().renderingMode(.template).foregroundStyle(ink)
-            Image("SDDiamond").resizable()
+            if diamond { Image("SDDiamond").resizable() }
         }
         .frame(width: size, height: size)
     }
@@ -79,7 +80,7 @@ struct AppBackground: View {
                 .frame(width: 360, height: 360)
                 .blur(radius: 100)
                 .offset(x: -150, y: 120)
-            SDMark(size: 420, ink: Theme.ink.opacity(0.05))
+            SDMark(size: 420, ink: Theme.ink.opacity(0.05), diamond: false)
                 .opacity(0.9)
                 .offset(x: 90, y: 160)
                 .rotationEffect(.degrees(-8))
