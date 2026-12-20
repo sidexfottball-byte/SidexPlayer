@@ -105,7 +105,7 @@ final class Player: ObservableObject {
 
     private func loadCurrent(autoplay: Bool) {
         guard let t = current else { stop(); return }
-        let item = AVPlayerItem(url: t.fileURL)
+        let item = AVPlayerItem(url: t.playbackURL)
         player.replaceCurrentItem(with: item)
         duration = t.duration
         currentTime = 0

@@ -6,6 +6,8 @@ final class Library: ObservableObject {
     @Published private(set) var tracks: [Track] = []
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var isImporting = false
+    @Published private(set) var downloading: Set<String> = []
+    @Published var downloadError: String?
 
     private struct Store: Codable {
         var tracks: [Track]
@@ -46,6 +48,7 @@ final class Library: ObservableObject {
         case .all: break
         case .music: list = list.filter { $0.kind == .music }
         case .voice: list = list.filter { $0.kind == .voice }
+        case .quran: list = list.filter { $0.kind == .quran }
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
@@ -64,7 +67,8 @@ final class Library: ObservableObject {
                 inOrder = a.duration < b.duration
             case .kind:
                 if a.kind != b.kind {
-                    inOrder = a.kind == .music
+                    let order: [TrackKind] = [.music, .quran, .voice]
+                    inOrder = (order.firstIndex(of: a.kind) ?? 0) < (order.firstIndex(of: b.kind) ?? 0)
                 } else {
                     inOrder = a.title.localizedStandardCompare(b.title) == .orderedAscending
                 }
@@ -124,6 +128,47 @@ final class Library: ObservableObject {
         if let art = t.artworkURL { try? FileManager.default.removeItem(at: art) }
         for p in playlists.indices { playlists[p].trackIDs.removeAll { $0 == id } }
         save()
+    }
+
+    // MARK: - Downloads from online sources
+
+    func isDownloaded(_ key: String?) -> Bool {
+        guard let key else { return false }
+        return tracks.contains { $0.sourceKey == key }
+    }
+
+    func download(_ t: Track) async {
+        guard let key = t.sourceKey, let url = t.remoteURL,
+              !downloading.contains(key), !isDownloaded(key) else { return }
+        downloading.insert(key)
+        defer { downloading.remove(key) }
+        do {
+            let (tmp, response) = try await URLSession.shared.download(from: url)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                try? FileManager.default.removeItem(at: tmp)
+                downloadError = "Не удалось скачать «\(t.title)»"
+                return
+            }
+            var ext = (response.suggestedFilename.map { ($0 as NSString).pathExtension } ?? "").lowercased()
+            if ext.isEmpty || ext.count > 5 { ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension.lowercased() }
+            let name = UUID().uuidString + "." + ext
+            let dest = Storage.mediaDir.appendingPathComponent(name)
+            try FileManager.default.moveItem(at: tmp, to: dest)
+
+            var artName: String?
+            if let a = t.remoteArtworkURL, let res = try? await URLSession.shared.data(from: a) {
+                let n = UUID().uuidString + ".art"
+                if (try? res.0.write(to: Storage.mediaDir.appendingPathComponent(n))) != nil { artName = n }
+            }
+            var duration = t.duration
+            if duration <= 0 { duration = await Library.metadata(for: dest).duration }
+            tracks.append(Track(id: UUID(), title: t.title, artist: t.artist, fileName: name,
+                                artworkFileName: artName, kind: t.kind, dateAdded: Date(),
+                                duration: duration, sourceKey: key))
+            save()
+        } catch {
+            downloadError = "Не удалось скачать «\(t.title)». Проверь интернет."
+        }
     }
 
     // MARK: - Playlists

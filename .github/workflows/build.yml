@@ -69,6 +69,12 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      - name: Probe online APIs
+        run: |
+          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer"; do
+            echo "== $u"; curl -sSL -m 30 "$u" | head -c 700; echo
+          done
+
       - name: Build for simulator
         run: |
           xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Debug \
@@ -93,13 +99,15 @@ jobs:
             name=$1; shift
             xcrun simctl terminate "$UDID" com.sidex.player || true
             xcrun simctl launch "$UDID" com.sidex.player -demo YES "$@"
-            sleep 6
+            sleep 10
             xcrun simctl io "$UDID" screenshot "shots/$name.png"
           }
           shot 1_library -tab 0
           shot 2_playlists -tab 1
-          shot 3_record -tab 2
-          shot 4_player -tab 0 -nowplaying YES
+          shot 3_quran -tab 2
+          shot 4_online -tab 3
+          shot 5_record -tab 4
+          shot 6_player -tab 0 -nowplaying YES
           xcrun simctl terminate "$UDID" com.sidex.player || true
           xcrun simctl launch "$UDID" com.sidex.player
           sleep 5

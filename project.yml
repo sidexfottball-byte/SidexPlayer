@@ -34,6 +34,8 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         LSSupportsOpeningDocumentsInPlace: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsForMedia: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: Audio
             CFBundleTypeRole: Viewer

@@ -2,18 +2,20 @@ import Foundation
 import UIKit
 
 enum TrackKind: String, Codable, CaseIterable, Identifiable {
-    case music, voice
+    case music, voice, quran
     var id: String { rawValue }
     var title: String {
         switch self {
         case .music: return "Музыка"
         case .voice: return "Голосовое"
+        case .quran: return "Коран"
         }
     }
     var icon: String {
         switch self {
         case .music: return "music.note"
         case .voice: return "waveform"
+        case .quran: return "book.closed.fill"
         }
     }
 }
@@ -27,8 +29,14 @@ struct Track: Identifiable, Codable, Hashable {
     var kind: TrackKind
     var dateAdded: Date
     var duration: Double
+    /// Set for online tracks that stream instead of playing a local file.
+    var remoteURL: URL? = nil
+    var remoteArtworkURL: URL? = nil
+    /// Identifies where an online track came from, so a download is not repeated.
+    var sourceKey: String? = nil
 
     var fileURL: URL { Storage.mediaDir.appendingPathComponent(fileName) }
+    var playbackURL: URL { remoteURL ?? fileURL }
     var artworkURL: URL? { artworkFileName.map { Storage.mediaDir.appendingPathComponent($0) } }
 
     var subtitle: String {
@@ -38,7 +46,7 @@ struct Track: Identifiable, Codable, Hashable {
         } else if let artist, !artist.isEmpty {
             parts.append(artist)
         }
-        parts.append(formatTime(duration))
+        if duration > 0 { parts.append(formatTime(duration)) }
         return parts.joined(separator: " · ")
     }
 
@@ -71,13 +79,14 @@ enum SortOption: String, CaseIterable, Identifiable {
 }
 
 enum KindFilter: String, CaseIterable, Identifiable {
-    case all, music, voice
+    case all, music, voice, quran
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: return "Все"
         case .music: return "Музыка"
         case .voice: return "Голосовые"
+        case .quran: return "Коран"
         }
     }
 }

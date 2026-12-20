@@ -8,25 +8,77 @@ struct ArtworkView: View {
         Group {
             if let track, let img = ArtworkCache.shared.image(for: track) {
                 Image(uiImage: img).resizable().scaledToFill()
-            } else if track?.kind == .voice {
-                ZStack {
-                    LinearGradient(colors: [Theme.ink, Color(red: 0.2, green: 0.17, blue: 0.15)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "waveform")
-                        .font(.system(size: size * 0.42, weight: .bold))
-                        .foregroundStyle(Theme.red)
+            } else if let url = track?.remoteArtworkURL {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        fallback
+                    }
                 }
             } else {
-                ZStack {
-                    LinearGradient(colors: [Theme.paper, Theme.paperDeep],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    SDMark(size: size * 0.78)
-                }
+                fallback
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+    }
+
+    @ViewBuilder private var fallback: some View {
+        switch track?.kind {
+        case .voice?:
+            ZStack {
+                LinearGradient(colors: [Theme.ink, Color(red: 0.2, green: 0.17, blue: 0.15)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "waveform")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(Theme.red)
+            }
+        case .quran?:
+            ZStack {
+                LinearGradient(colors: [Theme.ink, Color(red: 0.2, green: 0.17, blue: 0.15)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "book.closed.fill")
+                    .font(.system(size: size * 0.4, weight: .bold))
+                    .foregroundStyle(Theme.paper)
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: size * 0.16))
+                    .foregroundStyle(Theme.red)
+                    .offset(x: size * 0.22, y: -size * 0.22)
+            }
+        default:
+            ZStack {
+                LinearGradient(colors: [Theme.paper, Theme.paperDeep],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                SDMark(size: size * 0.78)
+            }
+        }
+    }
+}
+
+/// Save an online track into the library.
+struct DownloadButton: View {
+    let track: Track
+    @EnvironmentObject var library: Library
+
+    var body: some View {
+        Group {
+            if library.isDownloaded(track.sourceKey) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.red)
+            } else if let key = track.sourceKey, library.downloading.contains(key) {
+                ProgressView().tint(Theme.ink)
+            } else {
+                Button {
+                    Task { await library.download(track) }
+                } label: {
+                    Image(systemName: "arrow.down.circle").foregroundStyle(Theme.ink)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(.title2)
+        .frame(width: 36, height: 36)
     }
 }
 

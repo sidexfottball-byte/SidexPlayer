@@ -5,6 +5,8 @@ struct SidexPlayerApp: App {
     @StateObject private var library = Library()
     @StateObject private var player = Player()
     @StateObject private var recorder = Recorder()
+    @StateObject private var quran = QuranService()
+    @StateObject private var audius = AudiusService()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +14,8 @@ struct SidexPlayerApp: App {
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(recorder)
+                .environmentObject(quran)
+                .environmentObject(audius)
                 .tint(Theme.red)
                 .preferredColorScheme(.light)
                 .onOpenURL { url in
@@ -35,9 +39,15 @@ struct ContentView: View {
             PlaylistsView()
                 .tabItem { Label("Плейлисты", systemImage: "list.bullet.rectangle") }
                 .tag(1)
+            QuranView()
+                .tabItem { Label("Коран", systemImage: "book.closed.fill") }
+                .tag(2)
+            OnlineMusicView()
+                .tabItem { Label("Онлайн", systemImage: "globe") }
+                .tag(3)
             RecorderView()
                 .tabItem { Label("Запись", systemImage: "mic.fill") }
-                .tag(2)
+                .tag(4)
         }
         .fullScreenCover(isPresented: $demoNowPlaying) { NowPlayingView() }
         .onAppear {
