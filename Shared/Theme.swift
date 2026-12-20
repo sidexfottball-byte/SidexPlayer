@@ -37,17 +37,6 @@ struct SDMark: View {
     }
 }
 
-struct Wordmark: View {
-    var height: CGFloat
-    var color: Color = Theme.ink
-
-    var body: some View {
-        Image("SidexWordmark").resizable().renderingMode(.template).scaledToFit()
-            .foregroundStyle(color)
-            .frame(height: height)
-    }
-}
-
 /// Small brand lockup for the navigation bar.
 struct BrandTitle: View {
     var body: some View {
