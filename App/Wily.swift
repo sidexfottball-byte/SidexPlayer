@@ -68,6 +68,10 @@ private struct CinemaIntro: View {
 struct PlayerHome: View {
     @EnvironmentObject private var library: Library
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var showDisplayControls = false
+    @State private var chooseDisplay = false
+    @State private var displayTask: Task<Void, Never>?
     @State private var intro = true
     @StateObject private var client = WilyClient()
     var body: some View {
@@ -95,6 +99,27 @@ struct PlayerHome: View {
             } else if client.busy && !intro {
                 ProgressView().tint(.white).allowsHitTesting(false)
             }
+            if client.playing && client.displayMode != nil && (showDisplayControls || voiceOver) {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button { chooseDisplay = true } label: {
+                            Image(systemName:"arrow.up.left.and.arrow.down.right")
+                                .font(.system(size:17,weight:.semibold))
+                                .frame(width:44,height:44)
+                                .background(.black.opacity(0.65),in:Circle())
+                        }.buttonStyle(.plain)
+                         .accessibilityLabel("Размер видео SIDEX")
+                         .accessibilityValue(client.displayMode?.label ?? "")
+                    }
+                    if client.unavailableDisplay {
+                        Text("Этот режим размера недоступен в текущем плеере.")
+                            .font(.caption).padding(8).background(.black.opacity(0.7),in:Capsule())
+                            .allowsHitTesting(false)
+                    }
+                    Spacer()
+                }.padding(.trailing,12).padding(.top,8)
+            }
             if intro { CinemaIntro().transition(.opacity).allowsHitTesting(false) }
         }.statusBarHidden(intro || client.playing)
          .persistentSystemOverlays(client.playing ? .hidden : .automatic)
@@ -105,6 +130,30 @@ struct PlayerHome: View {
          }
          .onChange(of:phase) { value in
             if value == .active && !client.libraryVisible { CinemaOrientation.playback(client.playing) }
+         }
+         .onChange(of:client.displayPulse) { _ in
+            guard client.playing && client.displayMode != nil else { return }
+            showDisplayControls = true
+            displayTask?.cancel()
+            displayTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds:4_000_000_000)
+                if !Task.isCancelled { showDisplayControls = false }
+            }
+         }
+         .onChange(of:client.playing) { active in
+            if !active {
+                displayTask?.cancel()
+                showDisplayControls = false
+                chooseDisplay = false
+            }
+         }
+         .confirmationDialog("Размер видео SIDEX",isPresented:$chooseDisplay,titleVisibility:.visible) {
+            ForEach(WilyDisplayMode.allCases,id:\.self) { mode in
+                Button(mode == client.displayMode ? "✓ " + mode.label : mode.label) { client.resizeVideo(mode) }
+            }
+            Button("Отмена",role:.cancel) {}
+         } message: {
+            Text("По высоте и заполнение могут обрезать края. «Уместить» сохраняет весь кадр.")
          }
          .sheet(isPresented:$client.libraryVisible) {
             CinemaRoot().environmentObject(library).presentationDragIndicator(.visible)
@@ -121,11 +170,29 @@ private struct WilySurface: UIViewRepresentable {
     func updateUIView(_ view:WKWebView, context:Context) {}
 }
 
+private enum WilyDisplayMode: String, CaseIterable {
+    case fit, height, fill, original
+    var label: String {
+        switch self {
+        case .fit: return "Уместить"
+        case .height: return "По высоте"
+        case .fill: return "Заполнить"
+        case .original: return "Как у Wily"
+        }
+    }
+}
+
 @MainActor private final class VideoBridge: NSObject, WKScriptMessageHandler {
     weak var owner: WilyClient?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let active = message.body as? Bool else { return }
-        owner?.setPlayback(active)
+        guard message.frameInfo.isMainFrame else { return }
+        if message.name == "cinemaMode", let active = message.body as? Bool {
+            owner?.setPlayback(active)
+        } else if message.name == "cinemaSize" {
+            if let body = message.body as? [String:Any], let raw = body["mode"] as? String {
+                owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), unavailable:body["unavailable"] as? Bool == true)
+            } else if message.body as? String == "reveal" { owner?.revealDisplay() }
+        }
     }
 }
 
@@ -136,6 +203,9 @@ private struct WilySurface: UIViewRepresentable {
     @Published var playing = false
     @Published var libraryVisible = false
     @Published var issue: String?
+    @Published private(set) var displayMode: WilyDisplayMode?
+    @Published private(set) var displayPulse = 0
+    @Published private(set) var unavailableDisplay = false
     private var deadline: Task<Void,Never>?
     private var started = false
 
@@ -170,23 +240,159 @@ private struct WilySurface: UIViewRepresentable {
         meta.setAttribute('content', expanded);
       };
       landscape?.addEventListener('change', updateViewport);
+
+      let requestedMode = 'fit', displayedMode = null, sizeUnavailable = false, sizingFrame = 0, styledVideo = null;
+      const publishSize = (mode, unavailable = false) => {
+        if (mode === displayedMode && unavailable === sizeUnavailable) return;
+        displayedMode = mode;
+        sizeUnavailable = unavailable;
+        window.webkit.messageHandlers.cinemaSize?.postMessage({mode: mode || '', unavailable});
+      };
+      const restoreVideo = () => {
+        if (!styledVideo) return;
+        const { video, values } = styledVideo;
+        styledVideo = null;
+        for (const [key, before, priority, value] of values) {
+          if (video.style.getPropertyValue(key) !== value ||
+              video.style.getPropertyPriority(key) !== 'important') continue;
+          if (before) video.style.setProperty(key, before, priority);
+          else video.style.removeProperty(key);
+        }
+      };
+      const styleVideo = (video, properties) => {
+        const values = [];
+        for (const [key, value] of Object.entries(properties)) {
+          values.push([key, video.style.getPropertyValue(key), video.style.getPropertyPriority(key), value]);
+          video.style.setProperty(key, value, 'important');
+          values[values.length - 1][3] = video.style.getPropertyValue(key);
+        }
+        styledVideo = { video, values };
+      };
+      const intrinsicFrame = (mode, sw, sh, width, height) => {
+        const scale = mode === 'height' ? height / sh
+          : mode === 'fill' ? Math.max(width / sw, height / sh)
+          : Math.min(width / sw, height / sh);
+        const w = sw * scale, h = sh * scale;
+        return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+      };
+      const px = value => value.toFixed(3) + 'px';
+      const hasTransform = css => [css.transform, css.scale, css.rotate, css.translate].some(value => value && value !== 'none');
+      const setVideoSize = () => {
+        restoreVideo();
+        const video = current;
+        if (!landscape?.matches || !reported || !video?.isConnected || !video.videoWidth || !video.videoHeight ||
+            video.controls || video.webkitDisplayingFullscreen || document.fullscreenElement ||
+            ['fullscreen', 'picture-in-picture'].includes(video.webkitPresentationMode)) {
+          publishSize(null);
+          return;
+        }
+        const rect = video.getBoundingClientRect();
+        const width = window.innerWidth, height = window.innerHeight;
+        if (!width || !height || rect.width < width * 0.4 || rect.height < height * 0.4 ||
+            Math.min(width, rect.right) <= Math.max(0, rect.left) ||
+            Math.min(height, rect.bottom) <= Math.max(0, rect.top) ||
+            Math.abs((window.visualViewport?.scale || 1) - 1) > 0.05 ||
+            getComputedStyle(video).visibility !== 'visible') {
+          publishSize(null);
+          return;
+        }
+        if (requestedMode === 'original') {
+          publishSize('original');
+          return;
+        }
+        const css = getComputedStyle(video);
+        const plainBox = video.offsetWidth === video.clientWidth && video.offsetHeight === video.clientHeight &&
+          ['paddingTop', 'paddingLeft', 'paddingBottom', 'paddingRight', 'marginTop', 'marginLeft', 'marginBottom', 'marginRight']
+            .every(p => parseFloat(css[p]) === 0);
+        const sx = video.videoWidth, sy = video.videoHeight;
+        const target = intrinsicFrame(requestedMode, sx, sy, width, height);
+        const visible = {
+          left: Math.max(0, target.x), top: Math.max(0, target.y),
+          right: Math.min(width, target.x + target.w), bottom: Math.min(height, target.y + target.h)
+        };
+        let clipped = false, movesFixedParent = false, transformed = hasTransform(css), masked = false;
+        for (let parent = video.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+          const ps = getComputedStyle(parent);
+          if (hasTransform(ps)) transformed = true;
+          if (hasTransform(ps) || ps.perspective !== 'none' || ps.filter !== 'none' ||
+              (ps.backdropFilter && ps.backdropFilter !== 'none') ||
+              /layout|paint|strict|content/.test(ps.contain) ||
+              /transform|filter|perspective|contain/.test(ps.willChange)) movesFixedParent = true;
+          if (ps.clipPath !== 'none' || (ps.maskImage && ps.maskImage !== 'none')) masked = true;
+          if (ps.overflowX === 'visible' && ps.overflowY === 'visible') continue;
+          const clip = parent.getBoundingClientRect();
+          const left = clip.left + parent.clientLeft, top = clip.top + parent.clientTop;
+          if ((ps.overflowX !== 'visible' && (visible.left < left - 1 || visible.right > left + parent.clientWidth + 1)) ||
+              (ps.overflowY !== 'visible' && (visible.top < top - 1 || visible.bottom > top + parent.clientHeight + 1))) clipped = true;
+        }
+
+        // If a web layout clips a short player box, a positioned video can use
+        // the viewport directly without reparenting it or moving its controls.
+        if (clipped && plainBox && !movesFixedParent && !masked && ['absolute', 'fixed'].includes(css.position)) {
+          styleVideo(video, {
+            position: 'fixed', left: px(target.x), top: px(target.y), right: 'auto', bottom: 'auto',
+            width: px(target.w), height: px(target.h), 'min-width': '0px', 'min-height': '0px',
+            'max-width': 'none', 'max-height': 'none',
+            'object-fit': 'contain', 'object-position': 'center', transform: 'none',
+            translate: 'none', scale: 'none', rotate: 'none'
+          });
+          const measured = video.getBoundingClientRect();
+          if (Math.abs(measured.x - target.x) <= 1 && Math.abs(measured.y - target.y) <= 1 &&
+              Math.abs(measured.width - target.w) <= 1 && Math.abs(measured.height - target.h) <= 1) {
+            publishSize(requestedMode);
+            return;
+          }
+          restoreVideo();
+        } else if (!clipped && plainBox && !transformed && !masked) {
+          const base = intrinsicFrame('fit', sx, sy, rect.width, rect.height);
+          const factor = target.w / base.w;
+          const dx = (width - rect.width) / 2 - rect.left;
+          const dy = (height - rect.height) / 2 - rect.top;
+          styleVideo(video, {
+            'object-fit': 'contain', 'object-position': 'center', 'transform-origin': '50% 50%',
+            transform: 'translate(' + px(dx) + ', ' + px(dy) + ') scale(' + factor.toFixed(6) + ')'
+          });
+          publishSize(requestedMode);
+          return;
+        }
+        if (displayedMode) publishSize('original', true);
+      };
+      const scheduleSize = () => {
+        if (!landscape || sizingFrame || !window.requestAnimationFrame) return;
+        sizingFrame = window.requestAnimationFrame(() => { sizingFrame = 0; setVideoSize(); });
+      };
+      if (landscape) {
+        window.addEventListener('resize', scheduleSize);
+        window.visualViewport?.addEventListener('resize', scheduleSize);
+        landscape.addEventListener('change', scheduleSize);
+        document.addEventListener('resize', event => { if (event.target === current) scheduleSize(); }, true);
+        document.addEventListener('pointerdown', () => {
+          if (displayedMode) window.webkit.messageHandlers.cinemaSize?.postMessage('reveal');
+        }, {passive: true, capture: true});
+        window.sidexCinemaSize = mode => {
+          if (!['fit', 'height', 'fill', 'original'].includes(mode) || !displayedMode) return;
+          requestedMode = mode;
+          scheduleSize();
+        };
+      }
       const send = enabled => {
         if (enabled === reported) return;
         reported = enabled;
         window.webkit.messageHandlers.cinemaMode.postMessage(enabled);
         updateViewport();
+        scheduleSize();
       };
       const stop = () => {
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
-        current = null; send(false);
+        current = null; requestedMode = "fit"; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
         const full = video.webkitDisplayingFullscreen || document.fullscreenElement;
         if (!full && (video.muted || video.videoWidth < video.videoHeight ||
             (Number.isFinite(video.duration) && video.duration < 180))) return;
-        current = video; clearTimeout(checkTimer); checkTimer = null; send(true);
+        current = video; clearTimeout(checkTimer); checkTimer = null; send(true); scheduleSize();
         if (!watcher) watcher = new MutationObserver(() => {
           if (current && !checkTimer && !current.isConnected) schedule();
         });
@@ -210,6 +416,7 @@ private struct WilySurface: UIViewRepresentable {
       for (const type of ['ended','emptied','pause','webkitendfullscreen','webkitpresentationmodechanged']) {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
+          scheduleSize();
           if (type === 'webkitendfullscreen') stop();
           else if (type === 'pause') {
             schedule();
@@ -246,6 +453,7 @@ private struct WilySurface: UIViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source:presentation,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let bridge = VideoBridge()
         config.userContentController.add(bridge, name:"cinemaMode")
+        config.userContentController.add(bridge, name:"cinemaSize")
         config.userContentController.addUserScript(WKUserScript(source:Self.events,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         web = WKWebView(frame:.zero,configuration:config)
         super.init()
@@ -270,9 +478,24 @@ private struct WilySurface: UIViewRepresentable {
         setPlayback(false)
         libraryVisible = true
     }
+    func resizeVideo(_ mode: WilyDisplayMode) {
+        guard playing, displayMode != nil else { return }
+        web.evaluateJavaScript("window.sidexCinemaSize?.('\(mode.rawValue)')", completionHandler:nil)
+    }
+    func revealDisplay() {
+        guard playing, displayMode != nil else { return }
+        displayPulse += 1
+    }
+    func setDisplayMode(_ mode: WilyDisplayMode?, unavailable: Bool) {
+        let changed = displayMode != mode || unavailableDisplay != unavailable
+        displayMode = mode
+        unavailableDisplay = unavailable
+        if changed { revealDisplay() }
+    }
     func setPlayback(_ active: Bool) {
         guard active != playing, !active || !libraryVisible else { return }
         playing = active
+        if !active { setDisplayMode(nil, unavailable:false) }
         CinemaOrientation.playback(active)
 #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["SIDEX_ROTATION_VIDEO"] != nil {
