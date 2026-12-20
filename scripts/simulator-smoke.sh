@@ -15,6 +15,11 @@ capture_tab() {
     test -s "$dest/$name.png"
     xcrun simctl terminate "$udid" studio.sidex.player
 }
+xcrun simctl launch "$udid" studio.sidex.player
+sleep 38
+xcrun simctl io "$udid" screenshot "$dest/wily.png"
+test -s "$dest/wily.png"
+xcrun simctl terminate "$udid" studio.sidex.player
 capture_tab 0 catalog 16
 capture_tab 1 collections 18
 capture_tab 2 profile 7
