@@ -178,73 +178,34 @@ t.fire('ended'); assert.ok(t.video.paused);
 t.video.paused=false; t.fire('play'); assert.ok(t.video.paused);
 t.fire('touchstart'); t.video.paused=false; t.fire('play'); assert.ok(!t.video.paused);
 console.log('PASS SIDEX transport: seek, speed, recovery, sleep and autoplay');
-const auto = fixture();
-let entries = 0;
-Object.assign(auto.video,{readyState:4,webkitSupportsPresentationMode:m=>m==='picture-in-picture',
+const manual = fixture(), notes=[];
+manual.window.webkit.messageHandlers.cinemaNotice={postMessage:s=>notes.push(s)};
+let entries=0;
+Object.assign(manual.video,{readyState:4,webkitSupportsPresentationMode:m=>m==='picture-in-picture',
     webkitSetPresentationMode:m=>{assert.equal(m,'picture-in-picture');entries++}});
-auto.fire('playing');
-const phase = auto.window.sidexTransport;
-auto.document.hidden = true;
-auto.fire('visibilitychange');
-phase('background');
-assert.equal(entries,1);
-auto.document.hidden = false;
-auto.fire('visibilitychange');
-for (const [k,v] of Object.entries({paused:true,ended:true,muted:true,readyState:1,
-    webkitDisplayingFullscreen:true,webkitCurrentPlaybackTargetIsWireless:true,
-    webkitPresentationMode:'picture-in-picture',disablePictureInPicture:true,isConnected:false})) {
-    const orig = auto.video[k]; auto.video[k]=v;
-    phase('background'); assert.equal(entries,1,k); auto.video[k]=orig;
+manual.fire('playing');
+const transport=manual.window.sidexTransport;
+function touch(count) {
+    const event=new Event('touchstart');
+    Object.defineProperty(event,'touches',{value:Array(count)});
+    manual.document.dispatchEvent(event);
 }
-phase('background'); assert.equal(entries,2);
-phase('foreground'); phase('background'); assert.equal(entries,3);
-phase('foreground'); auto.video.paused=true; phase('pip'); assert.equal(entries,4);
-console.log('PASS PiP: lifecycle deduplication, pause, disconnect, AirPlay, manual fallback');
-const early = fixture(), results = [];
-early.window.webkit.messageHandlers.cinemaNotice={postMessage:s=>results.push(s)};
-let fallbackCount=0, earlyCount=0;
-Object.assign(early.video,{readyState:4,webkitSupportsPresentationMode:()=>true,
-    webkitSetPresentationMode(){earlyCount++},
-    requestPictureInPicture(){fallbackCount++;this.webkitPresentationMode='picture-in-picture';return Promise.resolve()}});
-early.fire('playing');
-const transport26=early.window.sidexTransport;
-transport26('deactivate');
-assert.equal(earlyCount,1);
-assert.deepEqual(results,['pipRequest']);
-early.video.paused=true;transport26('background');
-assert.equal(earlyCount,1);
-early.video.paused=false;
-[...early.timers.values()].find(x=>x.delay===550).fn();
-early.fire('webkitpresentationmodechanged');
-assert.equal(fallbackCount,1);
-assert.equal(results.at(-1),'pipOpen');
-early.video.webkitPresentationMode='inline';early.fire('webkitpresentationmodechanged');
-early.video.webkitSetPresentationMode=()=>{throw new Error()};
-early.video.requestPictureInPicture=()=>{throw {name:'NotAllowedError'}};
-transport26('deactivate');
-assert.equal(results.at(-1),'pipDenied');
-console.log('PASS PiP early request, silent WebKit fallback, confirmed transition and denial');
-function pauseRace(mode) {
-    const f=fixture(), v=f.video, send=f.window.sidexTransport;
-    let requests=0, resumes=0;
-    Object.assign(v,{currentSrc:'fixture',readyState:4,webkitSupportsPresentationMode:()=>true,
-        webkitSetPresentationMode(){requests++},
-        pause(){this.paused=true},play(){resumes++;this.paused=false;return Promise.resolve()}});
-    f.fire('playing');
-    if(mode==='touch') f.fire('touchstart');
-    if(mode==='sleep') send('pause');
-    if(mode==='pending') send('deactivate');
-    v.paused=true;
-    f.fire('pause');
-    if(mode==='replace') v.currentSrc='next';
-    f.document.hidden=true; f.fire('visibilitychange');send('background');
-    assert.equal(resumes,0);
-    if(['touch','sleep','replace'].includes(mode)) {assert.equal(requests,0,mode);return}
-    assert.equal(requests,1);
-    if(mode==='changedDuringRequest') v.currentSrc='next';
-    v.webkitPresentationMode='picture-in-picture';f.fire('webkitpresentationmodechanged');
-    f.fire('enterpictureinpicture');
-    assert.equal(resumes,mode==='changedDuringRequest'?0:1,mode);
-}
-for (const mode of ['pauseFirst','pending','touch','sleep','replace','changedDuringRequest']) pauseRace(mode);
-console.log('PASS PiP pause race: both orders, no audio before window, manual pause, sleep and source changes');
+touch(2); assert.equal(notes.length,0);
+touch(1); assert.equal(notes.pop(),'pipReveal');
+manual.document.hidden=true;
+manual.fire('visibilitychange'); transport('background'); transport('deactivate');
+assert.equal(entries,0);
+manual.document.hidden=false;
+assert.equal(transport('pip'),true);
+transport('pip');assert.equal(entries,1);
+manual.video.webkitPresentationMode='picture-in-picture';
+manual.fire('webkitpresentationmodechanged');
+assert.equal(notes.at(-1),'pipOpen');
+touch(1);assert.equal(notes.at(-1),'pipOpen');
+manual.video.webkitPresentationMode='inline';manual.fire('webkitpresentationmodechanged');
+touch(1);assert.equal(notes.pop(),'pipReveal');
+manual.video.paused=true;transport('pip');assert.equal(entries,2);
+assert.equal(manual.video.paused,true);
+assert.match(swift,/Button \{ tools\.pip\(\) \} label: \{\s*Image\(systemName:"pip.enter"\)/);
+assert.doesNotMatch(swift,/prepareForBackground|resumeInPiP|autoPictureInPicture|send\("deactivate"\)/);
+console.log('PASS PiP: single touch reveals, one explicit request, return, pause, no background launch');
