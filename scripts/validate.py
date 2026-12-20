@@ -1,0 +1,24 @@
+"""Static project/catalog test runnable without an Apple SDK or third-party packages."""
+import json, plistlib, re, sys, xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlparse
+root = Path(__file__).resolve().parents[1]
+rows = json.loads((root / 'App/Resources/catalog.json').read_text())
+assert len(rows) >= 5 and len(set(f['id'] for f in rows)) == len(rows)
+for f in rows:
+    assert f['country'] not in ('Россия', 'Узбекистан') and f['minutes'] > 5
+    assert f['sources'] and f['credit'] and f['sourcePage'] and f['licensePage']
+    assert all(urlparse(u).scheme == 'https' and urlparse(u).hostname for u in f['sources'])
+    if f.get('poster'):
+        path = root / 'App/Media.xcassets' / (f['poster'] + '.imageset')
+        for image in json.loads((path/'Contents.json').read_text())['images']:
+            assert (path/image['filename']).exists()
+source = (root/'SidexPlayer.xcodeproj/project.pbxproj').read_text()
+defs = set(re.findall(r'^([0-9A-F]{24})=\{',source,re.M))
+assert set(re.findall(r'(?<![0-9A-F])[0-9A-F]{24}(?![0-9A-F])',source)) == defs
+assert all(str(p.relative_to(root)) in source for p in (root/'App').glob('*.swift'))
+info=plistlib.loads((root/'App/Info.plist').read_bytes()); assert info['CFBundlePackageType']=='APPL'
+scheme=ET.parse(root/'SidexPlayer.xcodeproj/xcshareddata/xcschemes/SidexPlayer.xcscheme')
+assert all(n.attrib['BlueprintIdentifier'] in defs for n in scheme.iter('BuildableReference'))
+assert 'NSAllowsArbitraryLoads' not in info.get('NSAppTransportSecurity',{})
+print(f'{len(rows)} films; HTTPS, credits, resources, scheme, project references OK.')
