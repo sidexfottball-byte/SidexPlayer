@@ -71,6 +71,8 @@ struct PlayerHome: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var showDisplayControls = false
     @State private var chooseDisplay = false
+    @State private var showDisplayGeometry = false
+    @State private var displayGeometry = ""
     @State private var displayTask: Task<Void, Never>?
     @State private var intro = true
     @StateObject private var client = WilyClient()
@@ -151,10 +153,33 @@ struct PlayerHome: View {
             ForEach(WilyDisplayMode.allCases,id:\.self) { mode in
                 Button(mode == client.displayMode ? "✓ " + mode.label : mode.label) { client.resizeVideo(mode) }
             }
+            if let mode = client.displayMode, mode != .original {
+                if client.displayShift < 24 {
+                    Button("Сдвинуть кадр ниже (+4 пт)") { client.shiftVideo(by:4) }
+                }
+                if client.displayShift > 0 {
+                    Button("Сдвинуть кадр выше (−4 пт)") { client.shiftVideo(by:-4) }
+                    Button("Сбросить сдвиг") { client.shiftVideo(by:0) }
+                }
+            }
+            Button("Проверить границы видео") {
+                client.readDisplayGeometry { geometry in
+                    displayGeometry = geometry
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds:350_000_000)
+                        if client.playing { showDisplayGeometry = true }
+                    }
+                }
+            }
             Button("Отмена",role:.cancel) {}
          } message: {
-            Text("По высоте и заполнение могут обрезать края. «Уместить» сохраняет весь кадр.")
+            Text(client.displayShift > 0
+                 ? "Сдвиг вниз: \(client.displayShift) пт. Сверху может появиться поле."
+                 : "«Уместить» сохраняет весь кадр. Заполнение и сдвиг могут обрезать края.")
          }
+         .alert("Границы видео",isPresented:$showDisplayGeometry) {
+            Button("Закрыть",role:.cancel) {}
+         } message: { Text(displayGeometry) }
          .sheet(isPresented:$client.libraryVisible) {
             CinemaRoot().environmentObject(library).presentationDragIndicator(.visible)
          }
@@ -190,7 +215,8 @@ private enum WilyDisplayMode: String, CaseIterable {
             owner?.setPlayback(active)
         } else if message.name == "cinemaSize" {
             if let body = message.body as? [String:Any], let raw = body["mode"] as? String {
-                owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), unavailable:body["unavailable"] as? Bool == true)
+                owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), shift:body["shift"] as? Int ?? 0,
+                                      unavailable:body["unavailable"] as? Bool == true)
             } else if message.body as? String == "reveal" { owner?.revealDisplay() }
         }
     }
@@ -205,6 +231,7 @@ private enum WilyDisplayMode: String, CaseIterable {
     @Published var issue: String?
     @Published private(set) var displayMode: WilyDisplayMode?
     @Published private(set) var displayPulse = 0
+    @Published private(set) var displayShift = 0
     @Published private(set) var unavailableDisplay = false
     private var deadline: Task<Void,Never>?
     private var started = false
@@ -242,11 +269,13 @@ private enum WilyDisplayMode: String, CaseIterable {
       landscape?.addEventListener('change', updateViewport);
 
       let requestedMode = 'fit', displayedMode = null, sizeUnavailable = false, sizingFrame = 0, styledVideo = null;
-      const publishSize = (mode, unavailable = false) => {
-        if (mode === displayedMode && unavailable === sizeUnavailable) return;
+      let requestedShift = 0, displayedShift = 0;
+      const publishSize = (mode, unavailable = false, shift = 0) => {
+        if (mode === displayedMode && unavailable === sizeUnavailable && shift === displayedShift) return;
+        displayedShift = shift;
         displayedMode = mode;
         sizeUnavailable = unavailable;
-        window.webkit.messageHandlers.cinemaSize?.postMessage({mode: mode || '', unavailable});
+        window.webkit.messageHandlers.cinemaSize?.postMessage({mode: mode || '', unavailable, shift});
       };
       const restoreVideo = () => {
         if (!styledVideo) return;
@@ -306,6 +335,7 @@ private enum WilyDisplayMode: String, CaseIterable {
             .every(p => parseFloat(css[p]) === 0);
         const sx = video.videoWidth, sy = video.videoHeight;
         const target = intrinsicFrame(requestedMode, sx, sy, width, height);
+        target.y += requestedShift;
         const visible = {
           left: Math.max(0, target.x), top: Math.max(0, target.y),
           right: Math.min(width, target.x + target.w), bottom: Math.min(height, target.y + target.h)
@@ -339,7 +369,7 @@ private enum WilyDisplayMode: String, CaseIterable {
           const measured = video.getBoundingClientRect();
           if (Math.abs(measured.x - target.x) <= 1 && Math.abs(measured.y - target.y) <= 1 &&
               Math.abs(measured.width - target.w) <= 1 && Math.abs(measured.height - target.h) <= 1) {
-            publishSize(requestedMode);
+            publishSize(requestedMode, false, requestedShift);
             return;
           }
           restoreVideo();
@@ -347,12 +377,12 @@ private enum WilyDisplayMode: String, CaseIterable {
           const base = intrinsicFrame('fit', sx, sy, rect.width, rect.height);
           const factor = target.w / base.w;
           const dx = (width - rect.width) / 2 - rect.left;
-          const dy = (height - rect.height) / 2 - rect.top;
+          const dy = (height - rect.height) / 2 - rect.top + requestedShift;
           styleVideo(video, {
             'object-fit': 'contain', 'object-position': 'center', 'transform-origin': '50% 50%',
             transform: 'translate(' + px(dx) + ', ' + px(dy) + ') scale(' + factor.toFixed(6) + ')'
           });
-          publishSize(requestedMode);
+          publishSize(requestedMode, false, requestedShift);
           return;
         }
         if (displayedMode) publishSize('original', true);
@@ -372,6 +402,31 @@ private enum WilyDisplayMode: String, CaseIterable {
         window.sidexCinemaSize = mode => {
           if (!['fit', 'height', 'fill', 'original'].includes(mode) || !displayedMode) return;
           requestedMode = mode;
+          if (mode === 'original') requestedShift = 0;
+          scheduleSize();
+        };
+        window.sidexCinemaGeometry = () => {
+          const video = current;
+          const rect = video?.getBoundingClientRect();
+          let clipBottom = window.innerHeight;
+          for (let node = video?.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+            if (getComputedStyle(node).overflowY !== 'visible') {
+              clipBottom = Math.min(clipBottom, node.getBoundingClientRect().top + node.clientTop + node.clientHeight);
+            }
+          }
+          return {
+            width: window.innerWidth, height: window.innerHeight,
+            visibleHeight: window.visualViewport?.height || window.innerHeight,
+            visibleTop: window.visualViewport?.offsetTop || 0,
+            videoX: rect?.x, videoY: rect?.y, videoWidth: rect?.width, videoHeight: rect?.height,
+            sourceWidth: video?.videoWidth, sourceHeight: video?.videoHeight, clipBottom
+          };
+        };
+        window.sidexCinemaShift = step => {
+          if (!['fit', 'height', 'fill'].includes(displayedMode) || ![-4, 0, 4].includes(step)) return;
+          const shift = step === 0 ? 0 : Math.max(0, Math.min(24, requestedShift + step));
+          if (requestedShift === shift) return;
+          requestedShift = shift;
           scheduleSize();
         };
       }
@@ -385,7 +440,7 @@ private enum WilyDisplayMode: String, CaseIterable {
       const stop = () => {
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
-        current = null; requestedMode = "fit"; restoreVideo(); publishSize(null); send(false);
+        current = null; requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
@@ -482,13 +537,41 @@ private enum WilyDisplayMode: String, CaseIterable {
         guard playing, displayMode != nil else { return }
         web.evaluateJavaScript("window.sidexCinemaSize?.('\(mode.rawValue)')", completionHandler:nil)
     }
+    func shiftVideo(by step: Int) {
+        guard playing, displayMode != nil, [-4,0,4].contains(step) else { return }
+        web.evaluateJavaScript("window.sidexCinemaShift?.(\(step))", completionHandler:nil)
+    }
+    func readDisplayGeometry(_ completed: @escaping (String) -> Void) {
+        let native: String
+        if let window = web.window {
+            let frame = web.convert(web.bounds,to:window)
+            let gap = max(0,window.bounds.maxY - frame.maxY)
+            native = "Окно \(Int(window.bounds.width))×\(Int(window.bounds.height)) пт\nWebView \(Int(frame.width))×\(Int(frame.height)) пт, низ \(Int(frame.maxY))\nДо нижнего края окна \(Int(gap.rounded())) пт; safe area \(Int(window.safeAreaInsets.bottom)) пт"
+        } else { native = "Видео не находится в окне приложения." }
+        let mode = displayMode?.label ?? "Не определён"
+        let shift = displayShift
+        web.evaluateJavaScript("window.sidexCinemaGeometry?.()") { value, _ in
+            guard let metrics = value as? [String:Any] else { completed(native + "\nВеб-геометрия недоступна."); return }
+            func number(_ key: String) -> String {
+                guard let number = metrics[key] as? NSNumber, number.doubleValue.isFinite,
+                      abs(number.doubleValue) < 100_000 else { return "—" }
+                return String(format:"%.0f",number.doubleValue)
+            }
+            let viewport = "Веб-область \(number("width"))×\(number("height")) CSS пкс; видимая высота \(number("visibleHeight")), отступ \(number("visibleTop"))"
+            let clip = "Низ обрезающего блока \(number("clipBottom")) CSS пкс"
+            let video = "Видео: (\(number("videoX")), \(number("videoY"))) \(number("videoWidth"))×\(number("videoHeight")) CSS пкс\nКадр \(number("sourceWidth"))×\(number("sourceHeight")) пкс"
+            completed([native, viewport, clip, video, "Режим: \(mode). Сдвиг: \(shift) пт."].joined(separator:"\n"))
+        }
+    }
     func revealDisplay() {
         guard playing, displayMode != nil else { return }
         displayPulse += 1
     }
-    func setDisplayMode(_ mode: WilyDisplayMode?, unavailable: Bool) {
-        let changed = displayMode != mode || unavailableDisplay != unavailable
+    func setDisplayMode(_ mode: WilyDisplayMode?, shift: Int = 0, unavailable: Bool) {
+        let safeShift = min(24,max(0,shift))
+        let changed = displayMode != mode || unavailableDisplay != unavailable || displayShift != safeShift
         displayMode = mode
+        displayShift = safeShift
         unavailableDisplay = unavailable
         if changed { revealDisplay() }
     }
