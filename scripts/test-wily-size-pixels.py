@@ -72,16 +72,16 @@ with tempfile.TemporaryDirectory() as tmp:
         page.goto(url)
         page.get_by_role("button",name="Play").click()
         page.wait_for_function("document.getElementById('film').currentTime > 0.1")
-        # Exercise the actual MutationObserver in the browser DOM. This checks
-        # declaration handling, not iOS's platform-specific inset behavior.
-        page.wait_for_function("window.sidexCinemaGeometry()?.viewportFit === 'cover'")
+        # Author viewport policy stays untouched by our browser scripts.
+        page.wait_for_function("window.sidexCinemaGeometry()?.viewportFit === 'auto'")
         page.evaluate("""() => {
             const meta = document.createElement('meta');
             meta.name = 'viewport';
             meta.content = 'width=device-width, initial-scale=1';
             document.head.querySelector('meta[name=viewport]').replaceWith(meta);
         }""")
-        page.wait_for_function("window.sidexCinemaGeometry()?.viewportFit === 'cover' && window.sidexCinemaGeometry().viewportWrites === 2")
+        assert page.evaluate("document.querySelector('meta[name=viewport]').content") == "width=device-width, initial-scale=1"
+        assert page.evaluate("window.sidexCinemaGeometry().viewportFit") == "auto"
         def select(mode):
             page.evaluate("mode => window.sidexCinemaSize(mode)",mode)
             page.wait_for_function("(mode) => modes.at(-1)?.mode === mode && !modes.at(-1)?.unavailable",arg=mode)

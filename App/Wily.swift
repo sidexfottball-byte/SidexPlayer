@@ -208,28 +208,51 @@ private enum WilyDisplayReason: String {
     }
 }
 
+// Only this WKWebView reports a different bottom inset while playing inline.
+// Never assign UIScrollView's policy: even assigning the previous value pins
+// the policy, preventing WebKit from following the next page's viewport-fit.
+@MainActor private final class WilyWebView: WKWebView {
+    var inlineLandscapeLayout = false {
+        didSet {
+            guard inlineLandscapeLayout != oldValue else { return }
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+    }
+
+    var extendsInlineLandscapeBottom: Bool {
+        guard inlineLandscapeLayout,
+              window?.windowScene?.interfaceOrientation.isLandscape == true else { return false }
+        if #available(iOS 16.0, *), fullscreenState != .notInFullscreen { return false }
+        return true
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        var insets = super.safeAreaInsets
+        if extendsInlineLandscapeBottom { insets.bottom = 0 }
+        return insets
+    }
+}
+
 @MainActor private final class VideoBridge: NSObject, WKScriptMessageHandler {
     weak var owner: WilyClient?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
         if message.name == "cinemaMode", let active = message.body as? Bool {
             owner?.setPlayback(active)
-        } else if message.name == "cinemaSize" {
-            if message.body as? String == "viewport-layout" {
-                owner?.refreshAfterViewportChange()
-                return
-            }
-            if let body = message.body as? [String:Any], let raw = body["mode"] as? String {
-                owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), shift:body["shift"] as? Int ?? 0,
-                                      unavailable:body["unavailable"] as? Bool == true,
-                                      reason:(body["reason"] as? String).flatMap { WilyDisplayReason(rawValue:$0) })
-            }
+        } else if message.name == "cinemaInline", let active = message.body as? Bool {
+            owner?.setInlineLayout(active)
+        } else if message.name == "cinemaSize",
+                  let body = message.body as? [String:Any], let raw = body["mode"] as? String {
+            owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), shift:body["shift"] as? Int ?? 0,
+                                  unavailable:body["unavailable"] as? Bool == true,
+                                  reason:(body["reason"] as? String).flatMap { WilyDisplayReason(rawValue:$0) })
         }
     }
 }
 
 @MainActor private final class WilyClient: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    let web: WKWebView
+    let web: WilyWebView
     private let home = URL(string:"https://wily-app.com/")!
     @Published var busy = true
     @Published var playing = false
@@ -246,77 +269,29 @@ private enum WilyDisplayReason: String {
         return "«Уместить» сохраняет весь кадр. Заполнение и сдвиг могут обрезать края."
     }
     private var deadline: Task<Void,Never>?
-    private var viewportLayoutTask: Task<Void,Never>?
-    private var viewportLayoutPasses = 0
-    private var viewportLayoutMeasurement = "—"
     private var started = false
 
     private static let events = """
     (() => {
       let current = null, reported = false, checkTimer, watcher;
-      // SwiftUI expands the WKWebView's frame; WebKit otherwise still fits
-      // the page inside the iPhone's safe area. Expand only the playing
-      // landscape viewport, without altering the video's fit or controls.
       const landscape = ['https://wily-app.com', 'https://wily.to'].includes(location.origin)
         ? window.matchMedia('(orientation: landscape)') : null;
-
-      let viewportOverride = null, viewportObserver = null, viewportHead = null;
-      let viewportWrites = 0, viewportLimited = false;
+      const inlineOrientation = landscape || window.matchMedia('(orientation: landscape)');
       const viewportTag = () => document.head?.querySelector('meta[name=viewport i]');
       const viewportCount = () => document.head?.querySelectorAll?.('meta[name=viewport i]').length ?? (viewportTag() ? 1 : 0);
       const isFit = value => value.split('=')[0].trim().toLowerCase() === 'viewport-fit';
       const directivesOf = text => text.split(/[,;]/).map(value => value.trim()).filter(Boolean);
-      const restoreViewport = () => {
-        if (!viewportOverride) return;
-        const { meta, before, expanded } = viewportOverride;
-        viewportOverride = null;
-        if (meta.getAttribute('content') === expanded) meta.setAttribute('content', before);
+      let inlineLandscape = false;
+      const documentFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+      const updateInlineLayout = () => {
+        const active = Boolean(reported && current?.isConnected && inlineOrientation.matches &&
+          !documentFullscreen() && !current.webkitDisplayingFullscreen &&
+          !['fullscreen', 'picture-in-picture'].includes(current.webkitPresentationMode));
+        if (active === inlineLandscape) return;
+        inlineLandscape = active;
+        window.webkit.messageHandlers.cinemaInline?.postMessage(active);
       };
-      const updateViewport = () => {
-        if (!landscape) return;
-        if (!reported || !landscape.matches || document.fullscreenElement || current?.webkitDisplayingFullscreen ||
-            ['fullscreen', 'picture-in-picture'].includes(current?.webkitPresentationMode)) {
-          viewportObserver?.disconnect();
-          viewportObserver = null; viewportHead = null;
-          viewportWrites = 0; viewportLimited = false;
-          restoreViewport();
-          return;
-        }
-
-        const head = document.head;
-        if (!head || viewportLimited) return;
-        if (head !== viewportHead) {
-          viewportObserver?.disconnect();
-          viewportHead = head;
-          viewportObserver = new MutationObserver(updateViewport);
-          viewportObserver.observe(head, {subtree:true, childList:true, attributes:true, attributeFilter:['content','name']});
-        }
-        if (viewportCount() !== 1) { restoreViewport(); return; }
-        const meta = viewportTag();
-        const before = meta?.getAttribute('content');
-        if (viewportOverride && viewportOverride.meta !== meta) restoreViewport();
-        if (viewportOverride) {
-          if (before === viewportOverride.expanded) return;
-          // The page changed the same element. Treat that new value as the
-          // author baseline rather than restoring or keeping the old one.
-          viewportOverride = null;
-        }
-        if (!before) return;
-        const directives = directivesOf(before);
-        const fits = directives.filter(isFit);
-        if (fits.length === 1 && fits[0].split('=')[1]?.trim().toLowerCase() === 'cover') return;
-        if (viewportWrites >= 3) {
-          viewportLimited = true;
-          viewportObserver?.disconnect();
-          return;
-        }
-        const expanded = [...directives.filter(value => !isFit(value)), 'viewport-fit=cover'].join(', ');
-        viewportOverride = { meta, before, expanded };
-        viewportWrites += 1;
-        meta.setAttribute('content', expanded);
-        window.webkit.messageHandlers.cinemaSize?.postMessage('viewport-layout');
-      };
-      landscape?.addEventListener('change', updateViewport);
+      inlineOrientation.addEventListener('change', updateInlineLayout);
       let requestedMode = 'fit', displayedMode = null, sizeUnavailable = false, sizingFrame = 0, styledVideo = null;
       let requestedShift = 0, displayedShift = 0, sizingReason = '';
       const publishSize = (mode, unavailable = false, shift = 0, reason = '') => {
@@ -360,7 +335,7 @@ private enum WilyDisplayReason: String {
         restoreVideo();
         const video = current;
         if (!landscape?.matches) { publishSize(null); return; }
-        if (document.fullscreenElement) { publishSize(null, false, 0, 'webFullscreen'); return; }
+        if (documentFullscreen()) { publishSize(null, false, 0, 'webFullscreen'); return; }
         if (video?.webkitDisplayingFullscreen || video?.webkitPresentationMode === 'fullscreen') {
           publishSize(null, false, 0, 'systemFullscreen'); return;
         }
@@ -487,8 +462,8 @@ private enum WilyDisplayReason: String {
             probe.remove();
           }
           return {
-            viewportMetaCount, viewportFit, viewportWrites, viewportLimited, cssSafeLeft, cssSafeRight, cssSafeBottom,
-            documentFullscreen: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
+            viewportMetaCount, viewportFit, cssSafeLeft, cssSafeRight, cssSafeBottom,
+            documentFullscreen: Boolean(documentFullscreen()),
             width: window.innerWidth, height: window.innerHeight,
             visibleHeight: window.visualViewport?.height || window.innerHeight,
             visibleTop: window.visualViewport?.offsetTop || 0,
@@ -508,7 +483,7 @@ private enum WilyDisplayReason: String {
         if (enabled === reported) return;
         reported = enabled;
         window.webkit.messageHandlers.cinemaMode.postMessage(enabled);
-        updateViewport();
+        updateInlineLayout();
         scheduleSize();
       };
       const stop = () => {
@@ -518,10 +493,10 @@ private enum WilyDisplayReason: String {
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
-        const full = video.webkitDisplayingFullscreen || document.fullscreenElement;
+        const full = video.webkitDisplayingFullscreen || documentFullscreen();
         if (!full && (video.muted || video.videoWidth < video.videoHeight ||
             (Number.isFinite(video.duration) && video.duration < 180))) return;
-        current = video; clearTimeout(checkTimer); checkTimer = null; send(true); updateViewport(); scheduleSize();
+        current = video; clearTimeout(checkTimer); checkTimer = null; send(true); updateInlineLayout(); scheduleSize();
         if (!watcher) watcher = new MutationObserver(() => {
           if (current && !checkTimer && !current.isConnected) schedule();
         });
@@ -545,7 +520,7 @@ private enum WilyDisplayReason: String {
       for (const type of ['ended','emptied','pause','webkitendfullscreen','webkitpresentationmodechanged']) {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
-          if (type === 'webkitpresentationmodechanged') updateViewport();
+          if (type === 'webkitpresentationmodechanged') updateInlineLayout();
           scheduleSize();
           if (type === 'webkitendfullscreen') stop();
           else if (type === 'pause') {
@@ -559,9 +534,11 @@ private enum WilyDisplayReason: String {
         },true);
       }
       document.addEventListener('fullscreenchange', () => {
-        const f = document.fullscreenElement;
+        const f = documentFullscreen();
         if (f) start(f.querySelector('video') || f); else stop();
+        updateInlineLayout();
       });
+      document.addEventListener('webkitfullscreenchange', updateInlineLayout);
       window.addEventListener('pagehide',stop);
       window.addEventListener('popstate',() => { if (current && current.paused) stop(); });
     })();
@@ -583,9 +560,10 @@ private enum WilyDisplayReason: String {
         config.userContentController.addUserScript(WKUserScript(source:presentation,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let bridge = VideoBridge()
         config.userContentController.add(bridge, name:"cinemaMode")
+        config.userContentController.add(bridge, name:"cinemaInline")
         config.userContentController.add(bridge, name:"cinemaSize")
         config.userContentController.addUserScript(WKUserScript(source:Self.events,injectionTime:.atDocumentStart,forMainFrameOnly:true))
-        web = WKWebView(frame:.zero,configuration:config)
+        web = WilyWebView(frame:.zero,configuration:config)
         super.init()
         bridge.owner = self
         web.navigationDelegate = self
@@ -616,40 +594,21 @@ private enum WilyDisplayReason: String {
         guard canResizeVideo, [-4,0,4].contains(step) else { return }
         web.evaluateJavaScript("window.sidexCinemaShift?.(\(step))", completionHandler:nil)
     }
-    private func sampleWebViewport() async -> String {
-        guard let raw = try? await web.evaluateJavaScript("[window.innerWidth,window.innerHeight]"),
-              let sizes = raw as? [NSNumber], sizes.count == 2,
-              sizes.allSatisfy({ $0.doubleValue.isFinite && $0.doubleValue > 0 && $0.doubleValue < 100_000 })
-        else { return "—" }
-        return "\(sizes[0].intValue)×\(sizes[1].intValue)"
-    }
-    func refreshAfterViewportChange() {
-        guard playing, !libraryVisible,
-              let url = web.url, url.scheme == "https",
-              let host = url.host, ["wily-app.com","wily.to"].contains(host) else { return }
-        let delay: UInt64 = 160_000_000
-        viewportLayoutTask?.cancel()
-        viewportLayoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds:delay)
-            guard !Task.isCancelled, let self, self.playing, !self.libraryVisible, self.web.url == url,
-                  self.web.window?.windowScene?.interfaceOrientation.isLandscape == true else { return }
-            if #available(iOS 16.0, *), self.web.fullscreenState != .notInFullscreen { return }
-            // Refresh the public layout path after WebKit has applied the
-            // viewport declaration. Do not assign an inset policy to WKScrollView.
-            let before = await self.sampleWebViewport()
-            guard !Task.isCancelled, self.playing, !self.libraryVisible, self.web.url == url,
-                  self.web.window?.windowScene?.interfaceOrientation.isLandscape == true else { return }
-            if #available(iOS 16.0, *), self.web.fullscreenState != .notInFullscreen { return }
-            self.web.setNeedsLayout()
-            self.web.layoutIfNeeded()
-            self.viewportLayoutPasses += 1
-            self.viewportLayoutMeasurement = "\(before)→…"
-            try? await Task.sleep(nanoseconds:delay)
-            guard !Task.isCancelled, self.playing, !self.libraryVisible, self.web.url == url else { return }
-            let after = await self.sampleWebViewport()
-            guard !Task.isCancelled, self.playing, self.web.url == url else { return }
-            self.viewportLayoutMeasurement = "\(before)→\(after)"
+    func setInlineLayout(_ active: Bool) {
+        if !active {
+            web.inlineLandscapeLayout = false
+            return
         }
+        guard playing, !libraryVisible else { return }
+#if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["SIDEX_ROTATION_VIDEO"] != nil {
+            web.inlineLandscapeLayout = true
+            return
+        }
+#endif
+        guard web.url?.scheme == "https",
+              let host = web.url?.host, ["wily-app.com", "wily.to"].contains(host) else { return }
+        web.inlineLandscapeLayout = true
     }
     func readDisplayGeometry(_ completed: @escaping (String) -> Void) {
         let native: String
@@ -670,7 +629,7 @@ private enum WilyDisplayReason: String {
             let fullscreen: String
             if #available(iOS 16.0, *) { fullscreen = web.fullscreenState == .notInFullscreen ? "нет" : "да" }
             else { fullscreen = "—" }
-            native = "Окно \(Int(window.bounds.width))×\(Int(window.bounds.height)); WebView \(Int(frame.width))×\(Int(frame.height)) пт\nДо низа \(Int(gap.rounded())); safe Н \(Int(window.safeAreaInsets.bottom)); WK (Л/П/Н) \(Int(trim.left))/\(Int(trim.right))/\(Int(trim.bottom)) пт\nWK inset \(policy), явный низ \(Int(explicit.bottom)); fullscreen \(fullscreen); layout \(viewportLayoutPasses): \(viewportLayoutMeasurement)"
+            native = "Окно \(Int(window.bounds.width))×\(Int(window.bounds.height)); WebView \(Int(frame.width))×\(Int(frame.height)) пт\nДо низа \(Int(gap.rounded())); safe Н \(Int(window.safeAreaInsets.bottom)); WK (Л/П/Н) \(Int(trim.left))/\(Int(trim.right))/\(Int(trim.bottom)) пт\nWK inset \(policy), явный низ \(Int(explicit.bottom)); fullscreen \(fullscreen); до края \(web.extendsInlineLandscapeBottom ? "да" : "нет")"
         } else { native = "Видео не находится в окне приложения." }
         let mode = canResizeVideo ? displayMode?.label ?? "Не определён" : "Диагностика"
         let shift = displayShift
@@ -687,9 +646,8 @@ private enum WilyDisplayReason: String {
             }
             let declaredFit = metrics["viewportFit"] as? String ?? "—"
             let fit = ["auto","cover","contain"].contains(declaredFit) ? declaredFit : "другой"
-            let limit = metrics["viewportLimited"] as? Bool == true ? " (лимит)" : ""
             let domFull = metrics["documentFullscreen"] as? Bool == true ? "да" : "нет"
-            let viewport = "Веб \(number("width"))×\(number("height")); видимая высота \(number("visibleHeight"))\nMeta \(fit) (\(number("viewportMetaCount"))), правок \(number("viewportWrites"))\(limit); DOM fullscreen \(domFull)\nCSS safe (Л/П/Н) \(number("cssSafeLeft"))/\(number("cssSafeRight"))/\(number("cssSafeBottom"))"
+            let viewport = "Веб \(number("width"))×\(number("height")); видимая высота \(number("visibleHeight"))\nMeta \(fit) (\(number("viewportMetaCount"))); DOM fullscreen \(domFull)\nCSS safe (Л/П/Н) \(number("cssSafeLeft"))/\(number("cssSafeRight"))/\(number("cssSafeBottom"))"
             let clip = "Низ обрезающего блока \(number("clipBottom")) CSS пкс"
             let video = "Видео: (\(number("videoX")), \(number("videoY"))) \(number("videoWidth"))×\(number("videoHeight")) CSS пкс\nКадр \(number("sourceWidth"))×\(number("sourceHeight")) пкс"
             completed(([native, viewport, clip, video, "Режим: \(mode). Сдвиг: \(shift) пт."] + (reason.map { [$0] } ?? [])).joined(separator:"\n"))
@@ -705,9 +663,7 @@ private enum WilyDisplayReason: String {
         guard active != playing, !active || !libraryVisible else { return }
         playing = active
         if !active {
-            viewportLayoutTask?.cancel()
-            viewportLayoutPasses = 0
-            viewportLayoutMeasurement = "—"
+            web.inlineLandscapeLayout = false
             setDisplayMode(nil, unavailable:false)
         }
         CinemaOrientation.playback(active)
@@ -716,13 +672,50 @@ private enum WilyDisplayReason: String {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds:1_500_000_000)
                 guard let self, self.playing == active, let scene = self.web.window?.windowScene else { return }
-                let ok = active ? scene.interfaceOrientation.isLandscape : scene.interfaceOrientation.isPortrait
-                let dir = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
-                try? (ok ? "PASS" : "FAIL").write(to:dir.appendingPathComponent(active ? "landscape.txt" : "portrait.txt"),atomically:true,encoding:.utf8)
+                await self.recordRotationFixture(active, scene:scene)
+                if active { await self.finishRotationFixtureAfterCapture() }
             }
         }
 #endif
     }
+#if DEBUG && targetEnvironment(simulator)
+    private func recordRotationFixture(_ active: Bool, scene: UIWindowScene) async {
+        let orientationOK = active ? scene.interfaceOrientation.isLandscape : scene.interfaceOrientation.isPortrait
+        let dir = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        let html = "(function(){ var m=document.querySelector('meta[name=viewport]'); return [innerWidth,innerHeight,m && m.content]; })()"
+        let shape = (try? await web.evaluateJavaScript(html)) as? [Any] ?? []
+        guard playing == active, shape.count == 3 else { return }
+        let width = (shape[0] as? NSNumber)?.doubleValue ?? 0
+        let height = (shape[1] as? NSNumber)?.doubleValue ?? 0
+        let viewportOK = shape[2] as? String == "width=device-width,initial-scale=1,viewport-fit=auto"
+        let inset = web.scrollView.adjustedContentInset
+        let windowInsets = web.window?.safeAreaInsets ?? .zero
+        let maskOn = web.extendsInlineLandscapeBottom
+        let layoutOK = active
+            ? maskOn && windowInsets.bottom > 8 && abs(inset.bottom) < 1 &&
+                abs(height-Double(web.bounds.height-inset.top)) <= 2 &&
+                abs(width-Double(web.bounds.width-inset.left-inset.right)) <= 2 &&
+                abs(inset.left-windowInsets.left) <= 2 && abs(inset.right-windowInsets.right) <= 2
+            : !maskOn && !web.inlineLandscapeLayout && abs(inset.bottom-web.safeAreaInsets.bottom) <= 2 &&
+                web.bounds.height > web.bounds.width && height > width
+        let text = "\(orientationOK && layoutOK && viewportOK ? "PASS" : "FAIL") Wily inline landscape=\(active) mask=\(maskOn) web=\(width)×\(height) frame=\(web.bounds.size) windowInsets=\(windowInsets) adjusted=\(inset) autoMeta=\(viewportOK)"
+        try? text.write(to:dir.appendingPathComponent(active ? "landscape.txt" : "portrait.txt"),atomically:true,encoding:.utf8)
+    }
+
+    private func finishRotationFixtureAfterCapture() async {
+        let signal = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            .appendingPathComponent("finish-landscape.txt")
+        for _ in 0..<120 {
+            guard playing else { return }
+            if FileManager.default.fileExists(atPath:signal.path) {
+                try? FileManager.default.removeItem(at:signal)
+                break
+            }
+            try? await Task.sleep(nanoseconds:200_000_000)
+        }
+        try? await web.evaluateJavaScript("window.sidexFinishRotationFixture?.()")
+    }
+#endif
     func start() {
         guard !started else { return }
         started = true
@@ -730,9 +723,10 @@ private enum WilyDisplayReason: String {
         if let source = ProcessInfo.processInfo.environment["SIDEX_ROTATION_VIDEO"],
            let url = DirectSource.parse(source), url.host == "archive.org" {
             web.loadHTMLString("""
-            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=auto">
             <body style="margin:0;background:black"><video style="width:100%;height:100%" autoplay playsinline src="\(url.absoluteString)"></video>
-            <script>const v=document.querySelector('video');v.addEventListener('playing',()=>setTimeout(()=>{v.pause();v.remove();document.body.style.background='#142332'},9000),{once:true})</script>
+            <div aria-hidden="true" style="position:fixed;left:0;right:0;bottom:0;height:5px;background:#ff8a00;pointer-events:none"></div>
+            <script>window.sidexFinishRotationFixture=()=>{const v=document.querySelector('video');v?.pause();v?.remove();document.body.style.background='#142332'}</script>
             """,baseURL:nil)
             return
         }

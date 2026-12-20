@@ -24,12 +24,13 @@ function launch(content, { origin = 'https://wily-app.com', initiallyWide = fals
     const video = new Video();
     const changes = [];
     const layoutRequests = [];
+    const inlineRequests = [];
     const observers = new Set();
     function makeMeta(value) {
         return {
             content: value,
             getAttribute(name) { assert.equal(name, 'content'); return this.content; },
-            setAttribute(name, content) { assert.equal(name, 'content'); this.content = content; }
+            setAttribute() { assert.fail("SIDEX must never change the author viewport"); }
         };
     }
     let meta = makeMeta(content);
@@ -48,7 +49,8 @@ function launch(content, { origin = 'https://wily-app.com', initiallyWide = fals
     const window = new EventTarget();
     window.matchMedia = query => { assert.equal(query, '(orientation: landscape)'); return wide; };
     window.webkit = { messageHandlers: { cinemaMode: { postMessage: value => bridge.push(value) },
-        cinemaSize: { postMessage: value => layoutRequests.push(value) } } };
+        cinemaSize: { postMessage: value => layoutRequests.push(value) },
+        cinemaInline: { postMessage: value => inlineRequests.push(value) } } };
     vm.runInNewContext(script, {
         document, window, location: { origin }, HTMLVideoElement: Video,
         MutationObserver: class {
@@ -65,7 +67,7 @@ function launch(content, { origin = 'https://wily-app.com', initiallyWide = fals
         document.dispatchEvent(event);
     }
     return {
-        video, bridge, videoEvent,
+        video, bridge, inlineRequests, videoEvent,
         viewport: () => meta.content,
         siteUpdate: x => { meta.content = x; mutateHead(); },
         siteReplace: x => { previousMeta = meta; meta = makeMeta(x); mutateHead(); },
@@ -73,75 +75,77 @@ function launch(content, { origin = 'https://wily-app.com', initiallyWide = fals
         multipleMeta: x => { additionalTag = x; mutateHead(); },
         mutateHead, layoutRequests,
         rotate: isWide => { wide.matches = isWide; changes.forEach(update => update()); },
+        fullscreen: (active, prefix='') => {
+            document[prefix ? 'webkitFullscreenElement' : 'fullscreenElement'] =
+                active ? {querySelector: () => video} : null;
+            document.dispatchEvent(new Event(prefix + 'fullscreenchange'));
+        },
         hide: () => window.dispatchEvent(new Event('pagehide')),
         wait: () => { for (const [id, f] of timeoutJobs) { timeoutJobs.delete(id); f(); } }
     };
 }
 
 const original = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no';
-const expanded = original + ', viewport-fit=cover';
 const normal = launch(original);
-assert.equal(normal.viewport(), original);
 normal.videoEvent('playing');
-assert.equal(normal.viewport(), original, 'portrait playback keeps the original viewport');
+assert.equal(normal.viewport(), original);
+assert.deepEqual(normal.inlineRequests, [], 'portrait never activates bottom expansion');
 normal.rotate(true);
-assert.equal(normal.viewport(), expanded, 'playing in landscape uses the full viewport');
+assert.deepEqual(normal.inlineRequests, [true], 'inline landscape activates bottom expansion');
 normal.video.paused = true;
 normal.videoEvent('pause');
 normal.wait();
-assert.equal(normal.viewport(), expanded, 'pausing must not restore the viewport');
+assert.deepEqual(normal.inlineRequests, [true], 'pausing must not collapse the frame');
 normal.rotate(false);
-assert.equal(normal.viewport(), original, 'portrait restores the exact content');
+assert.deepEqual(normal.inlineRequests, [true,false], 'portrait clears expansion');
 normal.rotate(true);
-assert.equal(normal.viewport(), expanded, 'returning to landscape expands again');
 normal.hide();
-assert.equal(normal.viewport(), original, 'leaving playback restores exact viewport');
-assert.deepEqual(normal.bridge, [true, false], 'native orientation bridge unchanged');
+assert.deepEqual(normal.inlineRequests, [true,false,true,false], 'page exit restores original layout');
+assert.deepEqual(normal.bridge, [true,false], 'native orientation bridge unchanged');
+assert.deepEqual(normal.layoutRequests, []);
+assert.equal(normal.viewport(), original);
 
-const other = launch('width=device-width; viewport-fit=contain; initial-scale=1', { initiallyWide: true });
-other.videoEvent('playing');
-assert.equal(other.viewport(), 'width=device-width, initial-scale=1, viewport-fit=cover');
-other.siteUpdate('width=device-width,initial-scale=2');
-assert.equal(other.viewport(), 'width=device-width, initial-scale=2, viewport-fit=cover',
-             'restore cover when the page updates the active meta element');
-other.siteReplace('width=device-width, initial-scale=1.5');
-assert.equal(other.oldMeta(), 'width=device-width,initial-scale=2', 'release the detached meta');
-assert.equal(other.viewport(), 'width=device-width, initial-scale=1.5, viewport-fit=cover',
-             'restore cover when the page replaces the meta element');
-other.mutateHead();
-assert.deepEqual(other.layoutRequests,['viewport-layout','viewport-layout','viewport-layout'],
-                 'only notify UIKit after actual viewport writes');
-other.siteUpdate('width=device-width, initial-scale=1.6');
-assert.equal(other.viewport(), 'width=device-width, initial-scale=1.6', 'retry cap prevents a page-vs-app loop');
-other.hide();
-assert.equal(other.viewport(), 'width=device-width, initial-scale=1.6', 'do not overwrite newer site changes');
-const changedOnce = launch(original, { initiallyWide: true });
-changedOnce.videoEvent('playing');
-changedOnce.siteUpdate('width=device-width,initial-scale=1.2');
-changedOnce.hide();
-assert.equal(changedOnce.viewport(),'width=device-width,initial-scale=1.2','restore latest author settings upon exit');
-const ambiguous = launch(original, { initiallyWide: true });
-ambiguous.videoEvent('playing');
-ambiguous.multipleMeta(true);
-assert.equal(ambiguous.viewport(),original,'release override instead of rewriting conflicting meta tags');
-const fullscreen = launch(original, { initiallyWide: true });
-fullscreen.videoEvent('playing');
-fullscreen.video.webkitDisplayingFullscreen = true;
-fullscreen.videoEvent('webkitbeginfullscreen');
-assert.equal(fullscreen.viewport(),original,'leave separate fullscreen presentation untouched');
-assert.doesNotMatch(swift,/scrollView\.contentInsetAdjustmentBehavior\s*=/);
-assert.match(swift,/web\.setNeedsLayout\(\)[\s\S]*?web\.layoutIfNeeded\(\)/);
+const author = launch(original, { initiallyWide:true });
+author.videoEvent('playing');
+author.siteUpdate('width=device-width,initial-scale=2');
+author.siteReplace('width=device-width, initial-scale=1.5, viewport-fit=cover');
+author.multipleMeta(true);
+assert.equal(author.viewport(), 'width=device-width, initial-scale=1.5, viewport-fit=cover');
+assert.equal(author.oldMeta(), 'width=device-width,initial-scale=2');
+assert.deepEqual(author.inlineRequests,[true], 'author changes do not cause repeated layout requests');
+author.hide();
+assert.equal(author.viewport(), 'width=device-width, initial-scale=1.5, viewport-fit=cover');
 
+const pip = launch(original, { initiallyWide:true });
+pip.videoEvent('playing');
+pip.video.webkitPresentationMode = 'picture-in-picture';
+pip.videoEvent('webkitpresentationmodechanged');
+assert.deepEqual(pip.inlineRequests,[true,false], 'release inline expansion during PiP transition');
+pip.video.webkitPresentationMode = 'inline';
+pip.videoEvent('webkitpresentationmodechanged');
+assert.deepEqual(pip.inlineRequests,[true,false,true], 'readmit inline presentation');
+
+const system = launch(original, { initiallyWide:true });
+system.videoEvent('playing');
+system.video.webkitDisplayingFullscreen = true;
+system.video.webkitPresentationMode = 'fullscreen';
+system.videoEvent('webkitbeginfullscreen');
+assert.deepEqual(system.inlineRequests,[true,false], 'never expand active system fullscreen');
+system.videoEvent('webkitendfullscreen');
+assert.deepEqual(system.bridge,[true,false]);
+
+for (const prefix of ['', 'webkit']) {
+    const docFull = launch(original, { initiallyWide:true });
+    docFull.videoEvent('playing');
+    docFull.fullscreen(true,prefix);
+    assert.deepEqual(docFull.inlineRequests,[true,false], 'leave document fullscreen untouched');
+}
 const preview = launch(original, { initiallyWide: true });
 preview.video.duration = 90;
 preview.videoEvent('playing');
-assert.equal(preview.viewport(), original);
 assert.deepEqual(preview.bridge, []);
-
-const existing = 'width=device-width,viewport-fit=cover';
-for (const [content, origin] of [[existing, 'https://wily-app.com'], [null, 'https://wily-app.com'], [original, 'about:blank']]) {
-    const protectedViewport = launch(content, { origin, initiallyWide: true });
-    protectedViewport.videoEvent('playing');
-    assert.equal(protectedViewport.viewport(), content, 'leave unchanged or unrelated pages alone');
-}
-console.log('PASS Wily viewport: portrait, landscape, pause, exit, meta replacement, retry cap and relayout signal');
+assert.deepEqual(preview.inlineRequests, []);
+assert.doesNotMatch(swift,/scrollView\.contentInsetAdjustmentBehavior\s*=|meta\??\.setAttribute\(/);
+assert.match(swift,/override var safeAreaInsets[\s\S]*?var insets = super.safeAreaInsets[\s\S]*?if extendsInlineLandscapeBottom \{ insets.bottom = 0 \}/);
+assert.match(swift,/private final class WilyWebView[\s\S]*?window\?\.windowScene\?\.interfaceOrientation\.isLandscape == true[\s\S]*?fullscreenState != \.notInFullscreen/);
+console.log('PASS Wily viewport: author metadata unchanged, inline activation, pause, portrait, page exit, PiP and fullscreen.');
