@@ -68,7 +68,7 @@ struct CatalogView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:22) {
-                    HStack { Text("SIDEX  /  CINEMA  ·  0.8.1").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                    HStack { Text("SIDEX  /  CINEMA  ·  0.8.2").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.fetching && library.films.isEmpty {
                         ProgressView("Загружаем фильмы…")

@@ -200,3 +200,27 @@ phase('background'); assert.equal(entries,2);
 phase('foreground'); phase('background'); assert.equal(entries,3);
 phase('foreground'); auto.video.paused=true; phase('pip'); assert.equal(entries,4);
 console.log('PASS PiP: lifecycle deduplication, pause, disconnect, AirPlay, manual fallback');
+const early = fixture(), results = [];
+early.window.webkit.messageHandlers.cinemaNotice={postMessage:s=>results.push(s)};
+let fallbackCount=0, earlyCount=0;
+Object.assign(early.video,{readyState:4,webkitSupportsPresentationMode:()=>true,
+    webkitSetPresentationMode(){earlyCount++},
+    requestPictureInPicture(){fallbackCount++;this.webkitPresentationMode='picture-in-picture';return Promise.resolve()}});
+early.fire('playing');
+const transport26=early.window.sidexTransport;
+transport26('deactivate');
+assert.equal(earlyCount,1);
+assert.deepEqual(results,['pipRequest']);
+early.video.paused=true;transport26('background');
+assert.equal(earlyCount,1);
+early.video.paused=false;
+[...early.timers.values()].find(x=>x.delay===550).fn();
+early.fire('webkitpresentationmodechanged');
+assert.equal(fallbackCount,1);
+assert.equal(results.at(-1),'pipOpen');
+early.video.webkitPresentationMode='inline';early.fire('webkitpresentationmodechanged');
+early.video.webkitSetPresentationMode=()=>{throw new Error()};
+early.video.requestPictureInPicture=()=>{throw {name:'NotAllowedError'}};
+transport26('deactivate');
+assert.equal(results.at(-1),'pipDenied');
+console.log('PASS PiP early request, silent WebKit fallback, confirmed transition and denial');

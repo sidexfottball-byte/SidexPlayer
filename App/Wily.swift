@@ -119,6 +119,10 @@ struct PlayerHome: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration:reduced ? 0.12 : 0.33)) { intro = false }
          }
+         .onReceive(NotificationCenter.default.publisher(for:UIScene.willDeactivateNotification)) { event in
+            guard let scene = event.object as? UIWindowScene, scene === client.web.window?.windowScene else { return }
+            client.tools.prepareForBackground()
+         }
          .onChange(of:phase) { value in
             client.tools.phase(value)
             if value == .active && !client.libraryVisible { CinemaOrientation.playback(client.playing) }
@@ -498,38 +502,64 @@ private enum WilyDisplayReason: String {
           rest();
         }
       }, true);
-      // WebKit can deliver visibilitychange and the scene callback in either order.
-      let requestedPiP = false;
+      let pipAttempt = null;
+      const inPiP = v => !!v && (v.webkitPresentationMode === 'picture-in-picture' ||
+                                document.pictureInPictureElement === v);
+      const resetPiP = () => {
+        if (pipAttempt) clearTimeout(pipAttempt.timer);
+        pipAttempt = null;
+      };
+      const confirmPiP = v => {
+        if (v !== current || !inPiP(v)) return false;
+        resetPiP(); notice('pipOpen'); return true;
+      };
       const enterPiP = automatic => {
         const v = current;
-        if (!v?.isConnected || v.ended || v.disablePictureInPicture) return false;
-        if (v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === v) return true;
-        if (automatic && (requestedPiP || v.paused || v.muted || v.readyState < 2 ||
+        if (!v?.isConnected || v.ended || v.disablePictureInPicture) {
+          notice(v?.disablePictureInPicture ? 'pipDisabled' : 'pipMissing'); return false;
+        }
+        if (confirmPiP(v)) return true;
+        if (automatic && pipAttempt) return false;
+        if (automatic && (v.paused || v.muted || v.readyState < 2 ||
             v.webkitDisplayingFullscreen || v.webkitPresentationMode === 'fullscreen' ||
-            v.webkitCurrentPlaybackTargetIsWireless || v.remote?.state === 'connected')) return false;
-        requestedPiP = true;
+            v.webkitCurrentPlaybackTargetIsWireless || v.remote?.state === 'connected')) {
+          notice(v.paused ? 'pipPaused' : 'pipNotReady'); return false;
+        }
+        resetPiP();
+        const attempt = {timer:0};
+        pipAttempt = attempt;
+        notice('pipRequest');
+        const fail = err => {
+          if (pipAttempt !== attempt || confirmPiP(v)) return;
+          resetPiP();
+          notice(err?.name === 'NotAllowedError' ? 'pipDenied' : 'pipFailed');
+        };
+        const standard = () => {
+          if (pipAttempt !== attempt || confirmPiP(v)) return false;
+          if (!v.requestPictureInPicture || (automatic && v.paused)) { fail(); return false; }
+          try {
+            attempt.timer = setTimeout(fail,1500);
+            v.requestPictureInPicture().then(()=>confirmPiP(v),fail);
+            return true;
+          } catch (err) { fail(err); return false; }
+        };
         try {
           if (v.webkitSupportsPresentationMode?.('picture-in-picture')) {
-            v.webkitSetPresentationMode('picture-in-picture'); return true;
-          }
-          if (v.requestPictureInPicture) {
-            v.requestPictureInPicture().catch(()=>{
-              requestedPiP = false;
-              if (!automatic) notice('pipFailed');
-            });
+            attempt.timer = setTimeout(standard,550);
+            v.webkitSetPresentationMode('picture-in-picture');
             return true;
           }
-        } catch (_) {}
-        requestedPiP = false;
-        return false;
+        } catch (_) { clearTimeout(attempt.timer); }
+        return standard();
       };
+      document.addEventListener('enterpictureinpicture',e=>confirmPiP(e.target),true);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) enterPiP(true);
-        else requestedPiP = false;
+        else resetPiP();
       }, true);
       window.sidexTransport = (action, n = 0) => {
-        if (action === 'background') return enterPiP(true);
-        if (action === 'foreground') { requestedPiP = false; return true; }
+        if (action === 'deactivate' || action === 'background') return enterPiP(true);
+        if (action === 'foreground') { resetPiP(); return true; }
         if (action === 'normal') { releaseSpeed(); return true; }
         if (action === 'timer') {
           clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = n === -1;
@@ -567,7 +597,7 @@ private enum WilyDisplayReason: String {
         releaseSpeed(); stalled = false; stallVideo = null; clearTimeout(retryJob);
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
-        current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
+        resetPiP(); current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
@@ -575,7 +605,9 @@ private enum WilyDisplayReason: String {
         if (!full && (video.muted || video.videoWidth < video.videoHeight ||
             (Number.isFinite(video.duration) && video.duration < 180))) return;
         const changed = current !== video;
-        if (changed) { requestedPiP = false; releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
+        if (changed) {
+          if ('autoPictureInPicture' in video) video.autoPictureInPicture = true;
+          resetPiP(); releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
         current = video; clearTimeout(checkTimer); checkTimer = null;
         if (!changed && reported) return;
         controls(); send(true);
@@ -611,7 +643,7 @@ private enum WilyDisplayReason: String {
           if (type === 'pause') { releaseSpeed(); stalled = false; clearTimeout(retryJob); }
           if (type === 'webkitpresentationmodechanged') {
             updateInlineLayout();
-            if (current.webkitPresentationMode === 'inline') requestedPiP = false;
+            if (!confirmPiP(current) && current.webkitPresentationMode === 'inline') resetPiP();
           }
           scheduleSize();
           if (type === 'webkitendfullscreen') stop();
@@ -897,6 +929,7 @@ private extension Notification.Name {
 
 @MainActor private final class CinemaTools: NSObject, ObservableObject, UIGestureRecognizerDelegate {
     weak var client: WilyClient?
+    @Published var pipStatus = ""
     @Published var menu = false
     @Published var locked = false
     @Published var hint = ""
@@ -1033,7 +1066,12 @@ private extension Notification.Name {
     }
     func openMenu() { finishSpeed(); pulse(); menu = true }
     func lock(_ value:Bool) { locked = value; menu = false; pulse() }
-    func pip() { menu = false; send("pip",success:"Мини-плеер",icon:"pip.enter") }
+    func prepareForBackground() {
+        guard active, !menu else { return }
+        pipStatus = "Ожидаем ответ плеера"
+        send("deactivate")
+    }
+    func pip() { menu = false; send("pip") }
     func timer(_ minutes:Int) {
         sleepJob?.cancel()
         endOfEpisode = minutes == -1
@@ -1053,7 +1091,24 @@ private extension Notification.Name {
             sleepJob?.cancel(); deadline = nil; endOfEpisode = false; locked = false
             client?.web.pauseAllMediaPlayback(completionHandler:nil)
             show("Таймер сна","moon.fill")
-        } else if value == "pipFailed" { show("Мини-плеер недоступен","pip") }
+        } else {
+            switch value {
+            case "pipRequest": pipStatus = "Запрос отправлен, открытие не подтверждено"
+            case "pipOpen": pipStatus = "Открытие подтверждено"
+            case "pipDisabled": pipStatus = "Для видео отключён мини-плеер"
+            case "pipMissing": pipStatus = "Нет активного видео"
+            case "pipPaused": pipStatus = "Видео уже на паузе"
+            case "pipNotReady": pipStatus = "Видео не готово или используется другой экран"
+            case "pipDenied": pipStatus = "WebKit отклонил запрос"
+            case "pipFailed": pipStatus = "Плеер не подтвердил открытие"
+            default: return
+            }
+            if value == "pipOpen" && UIApplication.shared.applicationState == .active {
+                show("Мини-плеер","pip.enter")
+            } else if ["pipDisabled","pipDenied","pipFailed","pipMissing"].contains(value) && UIApplication.shared.applicationState == .active {
+                show(pipStatus,"pip")
+            }
+        }
     }
     func phase(_ phase:ScenePhase) {
         if active && phase == .background { send("background") }
@@ -1148,6 +1203,9 @@ private struct CinemaPreferences: View {
                         Button { tools.lock(true) } label: { Label("Заблокировать касания",systemImage:"lock.fill") }
                         Button { tools.pip() } label: { Label("Картинка в картинке",systemImage:"pip.enter") }
                     }
+                }
+                if !tools.pipStatus.isEmpty {
+                    Section("Последний запуск мини-плеера") { Text(tools.pipStatus).font(.footnote) }
                 }
                 Section("Таймер сна") {
                     if let deadline = tools.deadline { Text("Пауза в \(deadline,style:.time)") }
