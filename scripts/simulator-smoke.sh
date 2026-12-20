@@ -34,10 +34,11 @@ for n in {1..65}; do
     fi
     sleep 1
 done
-for n in {1..16}; do
+for n in {1..28}; do
     test -s "$data/Documents/portrait.txt" && break
     sleep 1
 done
+if test -s "$data/Documents/quality.txt"; then cat "$data/Documents/quality.txt"; echo; fi
 for mode in landscape portrait; do
     report="$data/Documents/$mode.txt"
     if test -s "$report"; then cat "$report"; echo; fi

@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import WebKit
 import MediaPlayer
@@ -465,6 +466,7 @@ private enum WilyDisplayReason: String {
       };
       const rest = () => {
         clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = false;
+        if (handoff) handoff.resume = false;
         resetPiP(); releaseSpeed(); stalled = false; current?.pause(); notice('sleep');
       };
       const recover = () => {
@@ -498,6 +500,59 @@ private enum WilyDisplayReason: String {
           rest();
         }
       }, true);
+      // Keep short-lived video candidates in this document only. Never log signed URLs.
+      let qualityVideo = null, qualitySources = [], qualityError = null, handoff = null;
+      const direct = s => typeof s === 'string' && s.startsWith('https://') && s.length <= 2048;
+      const rememberQuality = v => {
+        if (!v || v !== current) return;
+        if (qualityVideo !== v) {
+          qualityVideo = v; qualitySources = []; qualityError = null;
+        }
+        const src = v.currentSrc || v.src;
+        if (direct(src)) qualitySources = [{src,at:Date.now()},...qualitySources.filter(x=>x.src!==src)].slice(0,3);
+      };
+      for (const kind of ['loadstart','loadedmetadata','error','resize']) {
+        document.addEventListener(kind, e=>{
+          if (!current || e.target !== current) return;
+          rememberQuality(current);
+          if (kind === 'error') qualityError = {code:current.error?.code || 0,at:Date.now()};
+        },true);
+      }
+      window.sidexQuality = () => {
+        const v = current;
+        if (!v?.isConnected || v.ended) return null;
+        rememberQuality(v);
+        const src = v.currentSrc || v.src || '';
+        const candidates = new Set();
+        if (direct(src)) candidates.add(src);
+        for (const tag of v.querySelectorAll?.('source') || []) {
+          if (direct(tag.src)) candidates.add(tag.src);
+        }
+        for (const x of qualitySources) if (Date.now()-x.at < 45000) candidates.add(x.src);
+        const codecs = ['hvc1.1.6.L153.B0','hvc1.2.4.L153.B0','av01.0.12M.08'];
+        return {
+          width:v.videoWidth || 0,height:v.videoHeight || 0,
+          duration:Number.isFinite(v.duration) ? v.duration : 0,
+          kind:src.startsWith('blob:') ? 'blob' : direct(src) ? 'https' : 'other',
+          error:qualityError && Date.now()-qualityError.at < 45000 ? qualityError.code : -1,
+          codecs:codecs.map(c=>!!v.canPlayType?.('video/mp4; codecs="'+c+'"')),
+          urls:v.mediaKeys ? [] : [...candidates].slice(0,4)
+        };
+      };
+      window.sidexHandoff = (command,seconds=0) => {
+        const v = current;
+        if (command === 'take') {
+          if (!v?.isConnected || v.ended || handoff || inPiP(v)) return null;
+          handoff = {video:v,src:v.currentSrc,resume:!v.paused};
+          v.pause();
+          return Number.isFinite(v.currentTime) ? v.currentTime : 0;
+        }
+        const h = handoff; handoff = null;
+        if (!h || h.video!==v || !v?.isConnected || v.currentSrc!==h.src || v.ended) return false;
+        if (seconds > 0 && seconds < v.duration) v.currentTime=seconds;
+        if (h.resume && !document.hidden) v.play().catch(()=>{});
+        return true;
+      };
       let pipAttempt = null;
       document.addEventListener('touchstart', e => {
         if (inlineLandscape && e.touches?.length === 1) notice('pipReveal');
@@ -583,6 +638,7 @@ private enum WilyDisplayReason: String {
         releaseSpeed(); stalled = false; stallVideo = null; clearTimeout(retryJob);
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
+        qualityVideo = null; qualitySources = []; qualityError = null; handoff = null;
         resetPiP(); current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
@@ -595,7 +651,7 @@ private enum WilyDisplayReason: String {
           resetPiP(); releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
         current = video; clearTimeout(checkTimer); checkTimer = null;
         if (!changed && reported) return;
-        controls(); send(true);
+        rememberQuality(video); controls(); send(true);
         if (!watcher) watcher = new MutationObserver(() => {
           if (current && !checkTimer && !current.isConnected) schedule();
         });
@@ -852,6 +908,16 @@ private enum WilyDisplayReason: String {
             }
             try? await Task.sleep(nanoseconds:200_000_000)
         }
+        let quality = UltraCheck()
+        quality.inspect(web)
+        for _ in 0..<90 {
+            if !quality.busy { break }
+            try? await Task.sleep(nanoseconds:100_000_000)
+        }
+        let dir = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        let result = !quality.busy && !quality.available && quality.report.contains("Максимум из проверенных") ? "PASS" : "CHECK"
+        try? ("\(result) quality probe: " + quality.report).write(to:dir.appendingPathComponent("quality.txt"),atomically:true,encoding:.utf8)
+        quality.cancel()
         try? await web.evaluateJavaScript("window.sidexFinishRotationFixture?.()")
     }
 #endif
@@ -1243,6 +1309,7 @@ private struct CinemaPreferences: View {
                         Button { tools.pip() } label: { Label("Картинка в картинке",systemImage:"pip.enter") }
                     }
                 }
+                if tools.active { UltraPanel(tools:tools) }
                 if !tools.pipStatus.isEmpty {
                     Section("Последний запуск мини-плеера") { Text(tools.pipStatus).font(.footnote) }
                 }
@@ -1267,5 +1334,208 @@ private struct CinemaPreferences: View {
              .navigationTitle("SIDEX Cinema").navigationBarTitleDisplayMode(.inline)
              .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Готово") { tools.menu = false } } }
         }.tint(.mint).preferredColorScheme(.dark)
+    }
+}
+
+
+// Validate the media dimensions before interrupting the web player.
+@MainActor private final class UltraCheck: ObservableObject {
+    @Published var report = ""
+    @Published var busy = false
+    @Published var session: UltraSession?
+    private var probe: Task<Void,Never>?
+    private var watchdog: Task<Void,Never>?
+    private var asset: AVURLAsset?
+    private var ticket = UUID()
+    private var source: URL?
+    private var checkedDuration = 0.0
+
+    func cancel() {
+        ticket = UUID()
+        probe?.cancel(); watchdog?.cancel(); asset?.cancelLoading()
+        asset = nil; busy = false
+    }
+
+    private func read(_ web: WKWebView) async -> [String:Any]? {
+        (try? await web.evaluateJavaScript("window.sidexQuality?.()")) as? [String:Any]
+    }
+
+    private func candidates(_ info:[String:Any]) -> [URL] {
+        (info["urls"] as? [String] ?? []).prefix(4).compactMap { SiteAddress.https($0) }
+    }
+
+    func inspect(_ web: WKWebView) {
+        cancel()
+        busy = true; report = "Проверяю видео…"; source = nil
+        let key = ticket
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds:18_000_000_000)
+            guard !Task.isCancelled, let self, self.ticket == key else { return }
+            self.cancel()
+            self.report += "\nВремя проверки истекло. Можно повторить."
+        }
+        probe = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.ticket == key { self.busy = false; self.watchdog?.cancel(); self.asset = nil }
+            }
+            let data = await self.read(web)
+            guard self.ticket == key else { return }
+            guard let info = data else { self.report = "Сначала запусти фильм в Wily."; return }
+            let width = info["width"] as? Int ?? 0, height = info["height"] as? Int ?? 0
+            self.checkedDuration = info["duration"] as? Double ?? 0
+            let blob = (info["kind"] as? String) == "blob"
+            let flags = info["codecs"] as? [Bool] ?? []
+            let names = zip(["HEVC","HEVC 10 бит","AV1"],flags).compactMap { $0.1 ? $0.0 : nil }
+            var detail = "Кадр Wily  \(width)×\(height)" + (blob ? " · blob" : "")
+            detail += "\nWebKit заявляет поддержку — " + (names.isEmpty ? "нет данных" : names.joined(separator:", "))
+            switch info["error"] as? Int ?? -1 {
+            case 1: detail += "\nЗагрузка прервана"
+            case 2: detail += "\nОшибка сети"
+            case 3: detail += "\nОшибка декодирования"
+            case 4: detail += "\nИсточник или формат не поддерживается"
+            default: break
+            }
+            let urls = self.candidates(info)
+            guard !urls.isEmpty else {
+                self.report = detail + (blob ? "\nВидео собирается внутри Wily. Прямой ссылки для AVPlayer нет." : "\nНет доступной прямой HTTPS-ссылки.")
+                return
+            }
+            var best = CGSize.zero
+            var failed = false
+            for (index,url) in urls.enumerated() {
+                guard self.ticket == key else { return }
+                self.report = detail + "\nПроверяю источник \(index+1) из \(urls.count)…"
+                let asset = AVURLAsset(url:url)
+                self.asset = asset
+                let limit = Task {
+                    try? await Task.sleep(nanoseconds:5_000_000_000)
+                    if !Task.isCancelled { asset.cancelLoading() }
+                }
+                defer { limit.cancel() }
+                do {
+                    guard try await asset.load(.isPlayable) else { failed = true; continue }
+                    let duration = try await asset.load(.duration).seconds
+                    if self.checkedDuration > 0 && duration.isFinite && abs(duration-self.checkedDuration)>5 { continue }
+                    let variants = (try? await asset.load(.variants)) ?? []
+                    var sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
+                    if sizes.isEmpty, let track = try await asset.loadTracks(withMediaType:.video).first {
+                        sizes.append(try await track.load(.naturalSize))
+                    }
+                    guard self.ticket == key else { return }
+                    guard let size = sizes.max(by:{ $0.width < $1.width }), size.width.isFinite, size.height.isFinite,
+                          size.width > 0, size.height > 0, size.width < 65536, size.height < 65536 else { failed = true; continue }
+                    if size.width > best.width { best = size }
+                    if size.width >= 3840 && size.height >= 1440 {
+                        self.source = url
+                        self.report = detail + "\nДоступно \(Int(size.width))×\(Int(size.height))" + (variants.isEmpty ? "" : " · HLS, качество зависит от сети")
+                        return
+                    }
+                } catch { failed = true }
+            }
+            guard self.ticket == key else { return }
+            if best.width > 0 { detail += "\nМаксимум из проверенных — \(Int(best.width))×\(Int(best.height))" }
+            self.report = detail + (failed ? "\nAVPlayer не смог проверить часть источников." : "\n4K в доступных потоках не найден.")
+        }
+    }
+
+    var available: Bool { source != nil && !busy }
+    func open(_ web:WKWebView) async {
+        guard let source, !busy, session == nil else { return }
+        busy = true
+        defer { busy = false }
+        let key = ticket
+        guard let info = await read(web), ticket == key, candidates(info).contains(source),
+              abs((info["duration"] as? Double ?? 0)-checkedDuration)<5,
+              let seconds = (try? await web.evaluateJavaScript("window.sidexHandoff('take')")) as? Double else {
+            report = "Поток изменился. Повтори проверку."; self.source = nil; return
+        }
+        if ticket != key {
+            web.evaluateJavaScript("window.sidexHandoff('return')",completionHandler:nil)
+            return
+        }
+        session = UltraSession(url:source,offset:seconds,web:web)
+    }
+}
+
+@MainActor private final class UltraSession: Identifiable {
+    let id = UUID()
+    let player: AVPlayer
+    private weak var web: WKWebView?
+    let offset: Double
+    init(url:URL,offset:Double,web:WKWebView) {
+        self.web = web; self.offset = offset
+        player = AVPlayer(url:url)
+    }
+    func finish() {
+        let t = player.currentTime().seconds
+        player.pause()
+        let seconds = t.isFinite && t > 0 && player.currentItem?.status == .readyToPlay ? t : offset
+        web?.evaluateJavaScript("window.sidexHandoff?.('return',\(seconds))",completionHandler:nil)
+        web = nil
+    }
+}
+
+private struct UltraPlayer: View {
+    let session: UltraSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var status = "Загружаю видео…"
+    var body: some View {
+        VStack(spacing:0) {
+            HStack {
+                Button("Назад в Wily") { dismiss() }
+                Spacer()
+                Text(status).font(.footnote.monospacedDigit())
+            }.padding(.horizontal).frame(height:42)
+            VideoPlayer(player:session.player)
+        }.background(Color.black.ignoresSafeArea())
+        .task {
+            let player = session.player
+            var started = false, ticks = 0
+            while !Task.isCancelled {
+                guard let item = player.currentItem, item.status != .failed else {
+                    status = "Источник недоступен"; return
+                }
+                if !started && item.status == .readyToPlay {
+                    started = true
+                    if session.offset > 0 { _ = await player.seek(to:CMTime(seconds:session.offset,preferredTimescale:600)) }
+                    guard !Task.isCancelled else { return }
+                    player.play()
+                }
+                let size = item.presentationSize
+                if size.width > 0 && size.height > 0 {
+                    status = "AVPlayer  \(Int(size.width))×\(Int(size.height))"
+                } else if ticks >= 30 { status = "Нет кадра. Можно вернуться в Wily" }
+                ticks += 1
+                try? await Task.sleep(nanoseconds:500_000_000)
+            }
+        }
+        .onDisappear { session.finish() }
+    }
+}
+
+private struct UltraPanel: View {
+    @ObservedObject var tools: CinemaTools
+    @StateObject private var check = UltraCheck()
+    var body: some View {
+        Section("4K · Проверка потока") {
+            if tools.deadline != nil || tools.endOfEpisode { Text("Для открытия в AVPlayer отключи таймер сна.").font(.footnote) }
+            if check.busy {
+                HStack { ProgressView(); Button("Отменить") { check.cancel() } }
+            } else {
+                Button("Проверить 4K") { if let web = tools.client?.web { check.inspect(web) } }
+            }
+            if !check.report.isEmpty { Text(check.report).font(.footnote).textSelection(.enabled) }
+            if check.available && tools.deadline == nil && !tools.endOfEpisode {
+                Button("Открыть в AVPlayer") {
+                    if let web = tools.client?.web { Task { await check.open(web) } }
+                }
+            }
+        }
+        .onChange(of:tools.deadline) { value in
+            if value == nil { check.session?.player.pause() }
+        }
+        .fullScreenCover(item:$check.session) { session in UltraPlayer(session:session) }
+        .onDisappear { if check.session == nil { check.cancel() } }
     }
 }

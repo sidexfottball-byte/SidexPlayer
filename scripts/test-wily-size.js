@@ -209,3 +209,26 @@ assert.equal(manual.video.paused,true);
 assert.match(swift,/Button \{ tools\.pip\(\) \} label: \{\s*Image\(systemName:"pip.enter"\)/);
 assert.doesNotMatch(swift,/prepareForBackground|resumeInPiP|autoPictureInPicture|send\("deactivate"\)/);
 console.log('PASS PiP: single touch reveals, one explicit request, return, pause, no background launch');
+const quality=fixture(), q=quality.window, movie=quality.video;
+let played=0;
+Object.assign(movie,{currentTime:42,currentSrc:'https://example.org/uhd.m3u8',
+    canPlayType:type=>type.includes('hvc1')?'probably':'',
+    play(){played++;this.paused=false;return Promise.resolve()},pause(){this.paused=true}});
+quality.fire('playing');
+movie.error={code:3};quality.fire('error');
+movie.currentSrc='https://example.org/hd.m3u8';quality.fire('loadstart');
+assert.deepEqual([...q.sidexQuality().urls],['https://example.org/hd.m3u8','https://example.org/uhd.m3u8']);
+assert.equal(q.sidexQuality().error,3);
+assert.equal(q.sidexHandoff('take'),42);
+assert.equal(movie.paused,true);
+assert.equal(q.sidexHandoff('return',80),true);
+assert.equal(movie.currentTime,80);assert.equal(played,1);
+movie.pause();q.sidexHandoff('take');q.sidexHandoff('return',90);assert.equal(played,1);
+q.sidexHandoff('take');movie.currentSrc='https://example.org/next.mp4';
+assert.equal(q.sidexHandoff('return',50),false);assert.equal(movie.currentTime,90);
+movie.mediaKeys={};assert.equal(q.sidexQuality().urls.length,0);
+const blobOnly=fixture();
+blobOnly.video.currentSrc='blob:opaque';blobOnly.fire('playing');
+assert.equal(blobOnly.window.sidexQuality().urls.length,0);
+assert.equal(blobOnly.window.sidexQuality().kind,'blob');
+console.log('PASS UHD: fallback history, diagnostic, pause, handoff, source change, protected and blob-only');
