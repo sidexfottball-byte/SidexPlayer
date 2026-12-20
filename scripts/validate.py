@@ -34,23 +34,23 @@ for film in examples['movies']:
         hosts.add(url.hostname)
 assert len(hosts) == 2
 assert 'App/Resources/example-catalog.json' in source
-assert 'MARKETING_VERSION=0.4.0' in source
+assert 'MARKETING_VERSION=0.5.0' in source
 assert not (root/'App/Sites.swift').exists() and not (root/'App/FilmRise.swift').exists()
-print('Validated two independent example providers, native imports, and v0.4 packaging.')
+print('Validated two independent example providers, native imports, and v0.5 packaging.')
 
-pages = json.loads((root / 'App/Resources/viewing-pages.json').read_text())
-assert len(pages) == 66 and len({f['id'] for f in pages}) == 66
-assert len([f for f in pages if f['providers'][0]['service'] == 'Zona']) == 60
-assert len([f for f in pages if f['category'] == 'free']) == 6
-avatar = next(f for f in pages if f['id'] == 'avatar-2009')
-assert avatar['year'] == 2009 and avatar['providers'][0]['address'] == 'https://w140.zona.plus/movies/avatar-2009'
-assert [p['service'] for p in avatar['providers']] == ['Zona', 'Apple TV', 'Disney+']
-for f in pages:
-    for provider in f['providers']:
-        url = urlparse(provider['address'])
-        assert url.scheme == 'https'
-        assert (provider['service'], url.hostname) in {('Zona','w140.zona.plus'),('Plex','watch.plex.tv'),('Apple TV','tv.apple.com'),('Disney+','www.disneyplus.com')}
-        assert url.path not in ('','/','/search')
-        assert url.path.count('/') >= 2
-assert 'App/Resources/viewing-pages.json' in source
-print('Packaged 66 exact movie cards, including original Avatar and six Plex offers; branch workflow unchanged.')
+features = [f for f in rows if f.get('runtimeSeconds',0) >= 2400]
+shorts = [f for f in rows if 0 < f.get('runtimeSeconds',0) < 2400]
+assert len(features) == 6 and len(shorts) == 4
+for f in features:
+    assert f['nativeHeight'] >= 240 and f['runtimeSeconds'] >= 4620
+    assert all(urlparse(u).path.lower().endswith(('.m3u8','.mp4')) for u in f['sources'])
+catalog_view = (root/'App/CatalogView.swift').read_text()
+assert 'Button { start(f) }' in catalog_view and '.fullScreenCover(item:$playback)' in catalog_view
+assert 'ScreeningView(film:request.film,resume:request.time' in catalog_view
+assert 'Полнометражные' in catalog_view and 'Короткометражки' in catalog_view
+player = (root/'App/Player.swift').read_text()
+assert '.onAppear' in player and 'screening.start(urls:choices' in player.replace('urls: choices','urls:choices')
+assert 'if wantsPlay { player.play() }' in player
+assert not any(x in (root/'App/SidexPlayerApp.swift').read_text() for x in ('DiscoverView','TabView','Safari'))
+assert not any((root/'App'/x).exists() for x in ('DiscoverView.swift','Storefront.swift','Sites.swift'))
+print(f'{len(features)} full films + {len(shorts)} shorts; direct native watch button, AVPlayer auto-start and catalog groups wired.')

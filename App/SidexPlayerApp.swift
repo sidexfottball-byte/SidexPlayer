@@ -5,10 +5,7 @@ struct SidexPlayerApp: App {
     @StateObject private var library = Library()
     var body: some Scene {
         WindowGroup {
-            TabView {
-                DiscoverView().tabItem { Label("Кино",systemImage:"film.stack") }
-                CatalogView().tabItem { Label("Мои фильмы",systemImage:"play.rectangle.on.rectangle") }
-            }.environmentObject(library).preferredColorScheme(.dark).tint(.mint)
+            CatalogView().environmentObject(library).preferredColorScheme(.dark).tint(.mint)
         }
     }
 }
@@ -19,7 +16,10 @@ struct SidexPlayerApp: App {
     @Published private(set) var manualFilms: [Film]
     @Published private(set) var loadError = false
     @Published private(set) var progress: [String: WatchMark]
-    var films: [Film] { manualFilms + shelves.flatMap(\.films) + bundled }
+    var films: [Film] {
+        var ids = Set<String>()
+        return (bundled + manualFilms + shelves.flatMap(\.films)).filter { ids.insert($0.id).inserted }
+    }
     private let store = UserDefaults.standard
     private let key = "SidexPlayer.progress.v1"
     private static let shelvesKey = "SidexPlayer.shelves.v1"

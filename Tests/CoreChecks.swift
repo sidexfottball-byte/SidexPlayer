@@ -56,32 +56,18 @@ import Foundation
             preconditionFailure("An empty catalog must not replace a real collection")
         } catch ImportProblem.invalidCatalog {}
         print("OK: HTTPS addresses, HTML rejection, two-provider import and stable resume IDs")
-        let pagesPath = URL(fileURLWithPath:path).deletingLastPathComponent().appendingPathComponent("viewing-pages.json")
-        let pages = try WatchCatalog.editorial(Data(contentsOf:pagesPath))
-        precondition(pages.count >= 60)
-        let avatar = pages.first { $0.id == "avatar-2009" }!
-        precondition(avatar.year == 2009 && avatar.matches("аватар 2009") && !avatar.matches("аватар 2022"))
-        precondition(avatar.providers.map(\.service) == [.zona,.apple,.disney])
-        precondition(avatar.page?.page?.path == "/movies/avatar-2009")
-        precondition(pages.filter{ $0.category == "free" }.count == 6)
-        precondition(FilmService.zona.page("https://w140.zona.plus/") == nil)
-        precondition(FilmService.zona.page("https://w140.zona.plus/movies/filter/country-ssha") == nil)
-        precondition(FilmService.apple.page("https://itunes.apple.com/search?term=avatar") == nil)
-        precondition(FilmService.plex.page("https://watch.plex.tv/movie/damaged-2024?catalog=1") != nil)
-        precondition(WatchCatalog.query("аватар") == "Avatar")
-        let chart = """
-        {"feed":{"entry":[{"im:name":{"label":"Dune: Part Two"}, "id":{"label":"https://tv.apple.com/nl/movie/dune-part-two/umc.cmc.363aycnv6vy9qgekvew6fveb9"}, "im:releaseDate":{"label":"2024-02-28T00:00:00-08:00"}}]}}
-        """
-        let cards = try WatchCatalog.appleChart(Data(chart.utf8))
-        precondition(cards.count == 1 && cards.first?.page?.service == .apple)
-        guard let exactDune = pages.first(where: { $0.id == "zona-dyuna-chast-vtoraya" }) else { preconditionFailure("Missing Dune: Part Two") }
-        precondition(WatchCatalog.enrich(exactDune,with:cards).providers.map(\.service) == [.zona,.apple])
-        let fake = """
-        {"results":[{"trackId":1,"kind":"feature-movie","trackName":"Avatar","trackViewUrl":"https://itunes.apple.com/search?term=avatar","previewUrl":"https://example.org/trailer.mp4"}]}
-        """
-        let empty = try WatchCatalog.appleResults(Data(fake.utf8))
-        precondition(empty.isEmpty)
-        print("OK: exact movie URLs, original Avatar, Apple chart and rejection of search pages/trailers")
+        let features = all.filter(\.isFeature)
+        let shorts = all.filter(\.isShort)
+        precondition(features.count == 6 && shorts.count == 4)
+        precondition(features.allSatisfy{ ($0.runtimeSeconds ?? 0) >= 4620 && $0.nativeHeight != nil })
+        precondition(features.allSatisfy{ $0.urls.allSatisfy { DirectSource.parse($0.absoluteString) != nil } })
+        precondition(features.contains(where:{ $0.id == "pendatang" && $0.nativeHeight == 1080 && $0.runtimeSeconds == 5902 }))
+        precondition(features.contains(where:{ $0.id == "star-wreck" && $0.runtimeSeconds == 6212 }))
+        precondition(features.contains(where:{ $0.id == "nasty-old-people" && $0.runtimeSeconds == 5065 }))
+        let oldImportedID = try CatalogImport.shelf(from:fixture,at:URL(string:"https://www.openbeelden.nl/")!,name:"Example")
+            .films.first(where:{ $0.id.hasSuffix(":internets-own-boy") })?.id
+        precondition(features.contains { $0.id == oldImportedID })
+        print("OK: only verified full-length native titles, short-film separation, migrated watch IDs")
         print("OK: catalog, search, progress, end-of-film, formatting")
     }
 }

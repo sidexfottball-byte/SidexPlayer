@@ -6,6 +6,8 @@ struct Film: Identifiable, Codable, Hashable {
     let sources: [String]
     let poster: String?
     let ultraHD: String?
+    var runtimeSeconds: Int? = nil
+    var nativeHeight: Int? = nil
     func playbackURLs(prefer4K: Bool) -> [URL] {
         guard prefer4K, let raw = ultraHD, let url = URL(string:raw), url.scheme == "https", url.host != nil else { return urls }
         return [url] + urls
@@ -183,10 +185,20 @@ enum CatalogImport {
 
 extension Film {
     var imported: Bool { id.hasPrefix("feed:") || id.hasPrefix("manual:") }
+    var length: Int? {
+        if let runtimeSeconds, runtimeSeconds > 0 { return runtimeSeconds }
+        return minutes > 0 && minutes <= 600 ? minutes * 60 : nil
+    }
+    var isFeature: Bool { (length ?? 0) >= 40 * 60 }
+    var isShort: Bool { length != nil && !isFeature }
+    var timeLabel: String? {
+        if let runtimeSeconds, runtimeSeconds > 0 { return WatchMark.stamp(Double(runtimeSeconds)) }
+        return minutes > 0 ? "\(minutes) мин" : nil
+    }
     var metadata: String {
-        [year > 0 ? String(year) : nil, minutes > 0 ? "\(minutes) мин" : nil, genre].compactMap { $0 }.joined(separator:"  ·  ")
+        [year > 0 ? String(year) : nil, timeLabel, genre].compactMap { $0 }.joined(separator:"  ·  ")
     }
     var detailMetadata: String {
-        [year > 0 ? String(year) : nil, country, minutes > 0 ? "\(minutes) мин" : nil].compactMap { $0 }.joined(separator:"  ·  ")
+        [year > 0 ? String(year) : nil, country, timeLabel].compactMap { $0 }.joined(separator:"  ·  ")
     }
 }

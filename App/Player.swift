@@ -107,6 +107,13 @@ import AVFoundation
         guard let item, !finished, !waiting else { return }
         let t = player.currentTime().seconds, d = item.duration.seconds
         if t.isFinite && t >= 0 {
+            #if DEBUG
+            if t > 1, ProcessInfo.processInfo.arguments.contains("--sidex-autoplay-smoke"),
+               let folder = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask).first {
+                let report = folder.appendingPathComponent("sidex-autoplay-smoke.txt")
+                try? "native-time=\(t)\n".write(to:report,atomically:true,encoding:.utf8)
+            }
+            #endif
             position = t
             if d.isFinite && t >= 5 && d > 0 { onSave?(t,d) }
         }
@@ -177,7 +184,7 @@ struct ScreeningView: View {
                 if let failure = screening.failure {
                     VStack(spacing: 15) { Image(systemName: "wifi.exclamationmark").font(.largeTitle); Text(failure).multilineTextAlignment(.center); Button("Повторить") { screening.retry() }.buttonStyle(.borderedProminent) }.padding()
                 } else {
-                    VideoPlayer(player: screening.player)
+                    VideoPlayer(player: screening.player).accessibilityIdentifier("native-player")
                     if screening.waiting { ProgressView("Загрузка фильма…").padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12)).allowsHitTesting(false) }
                 }
             }

@@ -29,71 +29,121 @@ private struct Art: View {
     }
 }
 
+private struct CatalogPlayback: Identifiable {
+    let id = UUID()
+    let film: Film
+    let time: Double
+}
+
 struct CatalogView: View {
     @EnvironmentObject private var library: Library
     @State private var query = ""
+    @State private var playback: CatalogPlayback?
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack { Text("SIDEX  /  CINEMA").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName: "film.stack").foregroundStyle(mint) }
-                    Text("Твой кинозал").font(.system(size: 38, weight: .heavy, design: .rounded))
+                VStack(alignment:.leading,spacing:22) {
+                    HStack { Text("SIDEX  /  CINEMA").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                    Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.loadError && library.films.isEmpty {
                         Text("Не удалось открыть встроенный каталог. Переустанови приложение.").foregroundStyle(.secondary)
                     } else {
-                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                           let f = library.films.first {
-                            NavigationLink { Detail(film: f) } label: {
-                                ZStack(alignment: .bottomLeading) {
-                                    Art(film:f).frame(height:230)
-                                    LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.center,endPoint:.bottom)
-                                    VStack(alignment:.leading,spacing:4) {
-                                        Text("В ФОКУСЕ").font(.caption2.bold()).tracking(2).foregroundStyle(mint)
-                                        Text(f.title).font(.title2.bold()); Text(f.metadata).font(.caption)
-                                    }.padding(16)
-                                }.clipShape(RoundedRectangle(cornerRadius:20)).frame(height:230)
-                            }.buttonStyle(.plain)
-                        }
+                        let results = library.films.filter { $0.matches(query) }
+                        if query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                           let featured = results.first(where: { $0.isFeature }) { feature(featured) }
                         if query.isEmpty {
-                            let watching = library.films.filter { library.progress[$0.id] != nil }.sorted {
+                            let watching = results.filter { library.progress[$0.id] != nil }.sorted {
                                 (library.progress[$0.id]?.updated ?? .distantPast) > (library.progress[$1.id]?.updated ?? .distantPast)
                             }
                             if !watching.isEmpty {
                                 Text("Продолжить просмотр").font(.title3.bold())
-                                ForEach(watching) { f in row(f, resume:true) }
+                                ForEach(watching) { f in row(f,resume:true) }
                             }
                         }
-                        let results = library.films.filter { $0.matches(query) }
-                        HStack(alignment:.firstTextBaseline) { Text(query.isEmpty ? "Все фильмы" : "Результаты").font(.title3.bold()); Spacer();Text("\(results.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                        if results.isEmpty { Text("Ничего не найдено. Попробуй оригинальное название или жанр.").foregroundStyle(.secondary) }
-                        else { ForEach(results) { f in row(f, resume:false) } }
-
+                        if results.isEmpty {
+                            Text("Ничего не найдено. Попробуй оригинальное название или жанр.").foregroundStyle(.secondary)
+                        }
+                        group("Полнометражные",films:results.filter(\.isFeature))
+                        group("Короткометражки",films:results.filter(\.isShort))
+                        group("Другие добавленные фильмы",films:results.filter { $0.length == nil })
                     }
                 }.padding(.horizontal,20).padding(.vertical,16)
             }.background(ink.ignoresSafeArea())
              .navigationTitle("Каталог").navigationBarTitleDisplayMode(.inline)
              .searchable(text:$query,prompt:"Название, страна или жанр")
              .toolbar {
-                 ToolbarItem(placement: .navigationBarTrailing) {
-                     NavigationLink { ImportsView() } label: { Label("Источники", systemImage: "plus.circle") }
+                 ToolbarItem(placement:.navigationBarTrailing) {
+                     NavigationLink { ImportsView() } label: { Label("Источники",systemImage:"plus.circle") }
                          .accessibilityLabel("Источники")
                  }
              }
-
+        }
+        .fullScreenCover(item:$playback) { request in
+            ScreeningView(film:request.film,resume:request.time,prefer4K:false).environmentObject(library)
+        }
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--sidex-autoplay-smoke"),
+               playback == nil, let first = library.films.first(where: { $0.isFeature }) { start(first) }
+            #endif
         }
     }
-    private func row(_ f: Film, resume:Bool) -> some View {
-        NavigationLink { Detail(film:f) } label: {
-            HStack(spacing:14) {
-                Art(film:f).frame(width:95,height:65).clipShape(RoundedRectangle(cornerRadius:10))
-                VStack(alignment:.leading,spacing:5) {
-                    Text(f.title).font(.headline).multilineTextAlignment(.leading)
-                    if resume, let m = library.progress[f.id] {
-                        ProgressView(value:m.fraction).tint(mint); Text("С \(WatchMark.stamp(m.time))").font(.caption).foregroundStyle(.secondary)
-                    } else { Text(f.metadata).font(.caption).foregroundStyle(.secondary) }
-                }; Spacer(); Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.contentShape(Rectangle())
-        }.buttonStyle(.plain)
+
+    private func start(_ f: Film) {
+        playback = CatalogPlayback(film:f,time:library.progress[f.id]?.time ?? 0)
+    }
+
+    private func feature(_ f: Film) -> some View {
+        VStack(spacing:10) {
+            NavigationLink { Detail(film:f) } label: {
+                ZStack(alignment:.bottomLeading) {
+                    Art(film:f).frame(height:205)
+                    LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.center,endPoint:.bottom)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("В ФОКУСЕ").font(.caption2.bold()).tracking(2).foregroundStyle(mint)
+                        Text(f.title).font(.title2.bold())
+                        Text(f.metadata).font(.caption)
+                    }.padding(16)
+                }.clipShape(RoundedRectangle(cornerRadius:20)).frame(height:205)
+            }.buttonStyle(.plain)
+            Button { start(f) } label: {
+                Label(library.progress[f.id] == nil ? "Смотреть" : "Продолжить",systemImage:"play.fill")
+                    .font(.headline).frame(maxWidth:.infinity).padding(.vertical,6)
+            }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
+             .accessibilityIdentifier("hero-watch-" + f.id)
+        }
+    }
+
+    @ViewBuilder private func group(_ title: String, films: [Film]) -> some View {
+        if !films.isEmpty {
+            VStack(alignment:.leading,spacing:12) {
+                HStack { Text(title).font(.title3.bold()); Spacer(); Text("\(films.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                LazyVStack(spacing:12) { ForEach(films) { f in row(f,resume:false) } }
+            }
+        }
+    }
+
+    private func row(_ f: Film, resume: Bool) -> some View {
+        HStack(spacing:12) {
+            NavigationLink { Detail(film:f) } label: {
+                HStack(spacing:10) {
+                    Art(film:f).frame(width:68,height:56).clipShape(RoundedRectangle(cornerRadius:9))
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(f.title).font(.headline).multilineTextAlignment(.leading).lineLimit(2)
+                        if resume, let m = library.progress[f.id] {
+                            ProgressView(value:m.fraction).tint(mint)
+                            Text("С \(WatchMark.stamp(m.time))").font(.caption).foregroundStyle(.secondary)
+                        } else { Text(f.metadata).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength:0)
+                }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button { start(f) } label: {
+                Label(resume ? "Дальше" : "Смотреть",systemImage:"play.fill").font(.caption.bold())
+            }.buttonStyle(.bordered).tint(mint)
+             .accessibilityIdentifier((resume ? "resume-" : "watch-") + f.id)
+        }
     }
 }
 private struct PlayRequest: Identifiable {
@@ -113,6 +163,9 @@ private struct Detail: View {
                 Text(film.original.uppercased()).font(.caption2.monospaced().bold()).tracking(2).foregroundStyle(mint)
                 Text(film.title).font(.largeTitle.bold())
                 Text(film.detailMetadata).font(.subheadline).foregroundStyle(.secondary)
+                if let height = film.nativeHeight {
+                    Text("Основной файл: \(height)p").font(.caption).foregroundStyle(.secondary)
+                }
                 if film.ultraHD != nil {
                     Picker("Качество",selection:$prefer4K) { Text("Авто").tag(false); Text("Исходник 4K").tag(true) }.pickerStyle(.segmented)
                     Text(prefer4K ? "3840×2160. Больше трафика; при ошибке плеер попробует обычный поток." : "Качество потока подстроится под соединение. Исходник 4K доступен отдельно.").font(.caption).foregroundStyle(.secondary)
