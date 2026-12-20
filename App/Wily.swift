@@ -503,6 +503,44 @@ private enum WilyDisplayReason: String {
       // Keep short-lived video candidates in this document only. Never log signed URLs.
       let qualityVideo = null, qualitySources = [], qualityError = null, handoff = null;
       const direct = s => typeof s === 'string' && s.startsWith('https://') && s.length <= 2048;
+      // HLS.js may attach a blob to the video. Only consider media resources
+      // already reported by this page. Don't intercept requests or read headers.
+      let recentLists = [], lastDash = -Infinity, lastChunk = -Infinity, floorTime = 0;
+      const clock = () => window.performance?.now?.() ?? Date.now();
+      const clearLists = () => {
+        recentLists = []; floorTime = clock(); lastDash = lastChunk = -Infinity;
+      };
+      const recordList = entry => {
+        const name = entry.name;
+        if (!direct(name) || !['fetch','xmlhttprequest','video','other'].includes(entry.initiatorType) ||
+            entry.startTime < floorTime || entry.responseStatus >= 400) return;
+        const path = name.split('?')[0].split('#')[0].toLowerCase();
+        const type = (entry.contentType || '').toLowerCase();
+        if (path.endsWith('.mpd') || type.includes('dash+xml')) { lastDash=entry.startTime; return; }
+        if (path.endsWith('.m4s') || path.endsWith('.ts')) { lastChunk=entry.startTime; return; }
+        if (!path.endsWith('.m3u8') && !type.includes('mpegurl') && !path.endsWith('.mp4')) return;
+        if (path.endsWith('.mp4') && !['fetch','xmlhttprequest'].includes(entry.initiatorType)) return;
+        const score = (path.includes('master') || path.includes('multivariant') ? 4 : 0) +
+          (['2160','3840','4k','uhd'].some(x=>path.includes(x)) ? 8 : 0) +
+          (path.endsWith('.mp4') ? 0 : 1);
+        recentLists = [{name,at:entry.startTime,score},...recentLists.filter(x=>x.name!==name)].slice(0,20);
+      };
+      let observing = false;
+      if (landscape && window.PerformanceObserver) {
+        try {
+          const observer = new window.PerformanceObserver(batch=>batch.getEntries().forEach(recordList));
+          observer.observe({entryTypes:['resource']}); observing = true;
+        } catch (_) {}
+      }
+      window.addEventListener('pagehide',clearLists);
+      window.addEventListener('popstate',clearLists);
+      const mediaLists = () => {
+        if (!landscape) return [];
+        const now = clock();
+        if (!observing) window.performance?.getEntriesByType?.('resource')?.slice(-250).forEach(recordList);
+        recentLists = recentLists.filter(x=>now-x.at<90000);
+        return recentLists.slice().sort((a,b)=>b.score-a.score || b.at-a.at).map(x=>x.name);
+      };
       const rememberQuality = v => {
         if (!v || v !== current) return;
         if (qualityVideo !== v) {
@@ -529,6 +567,9 @@ private enum WilyDisplayReason: String {
           if (direct(tag.src)) candidates.add(tag.src);
         }
         for (const x of qualitySources) if (Date.now()-x.at < 45000) candidates.add(x.src);
+        const isBlob = src.startsWith('blob:');
+        const lists = isBlob && !v.mediaKeys ? mediaLists() : [];
+        const protectedMedia = !!(v.mediaKeys || v.webkitKeys);
         const codecs = ['hvc1.1.6.L153.B0','hvc1.2.4.L153.B0','av01.0.12M.08'];
         return {
           width:v.videoWidth || 0,height:v.videoHeight || 0,
@@ -536,7 +577,9 @@ private enum WilyDisplayReason: String {
           kind:src.startsWith('blob:') ? 'blob' : direct(src) ? 'https' : 'other',
           error:qualityError && Date.now()-qualityError.at < 45000 ? qualityError.code : -1,
           codecs:codecs.map(c=>!!v.canPlayType?.('video/mp4; codecs="'+c+'"')),
-          urls:v.mediaKeys ? [] : [...candidates].slice(0,4)
+          protectedMedia, dash:clock()-lastDash<90000, chunks:clock()-lastChunk<90000,
+          lists:protectedMedia ? [] : lists.slice(0,6),
+          urls:protectedMedia ? [] : [...candidates].slice(0,4)
         };
       };
       window.sidexHandoff = (command,seconds=0) => {
@@ -682,6 +725,7 @@ private enum WilyDisplayReason: String {
         document.addEventListener(type,e => {
           if (type === 'webkitpresentationmodechanged' && !current && e.target.webkitPresentationMode === 'inline' && !e.target.paused) start(e.target);
           if (e.target !== current) return;
+          if (type === 'ended') clearLists();
           if (type === 'ended' || type === 'emptied') { resetPiP(); }
           if (type === 'pause') { releaseSpeed(); stalled = false; clearTimeout(retryJob); }
           if (type === 'webkitpresentationmodechanged') {
@@ -1361,7 +1405,16 @@ private struct CinemaPreferences: View {
     }
 
     private func candidates(_ info:[String:Any]) -> [URL] {
-        (info["urls"] as? [String] ?? []).prefix(4).compactMap { SiteAddress.https($0) }
+        guard info["protectedMedia"] as? Bool != true else { return [] }
+        var result = [URL]()
+        let direct = info["urls"] as? [String] ?? []
+        let lists = info["lists"] as? [String] ?? []
+        for raw in Array(direct.prefix(4)) + Array(lists.prefix(6)) {
+            guard let url = SiteAddress.https(raw), !result.contains(url) else { continue }
+            result.append(url)
+            if result.count == 6 { break }
+        }
+        return result
     }
 
     func inspect(_ web: WKWebView) {
@@ -1369,7 +1422,7 @@ private struct CinemaPreferences: View {
         busy = true; report = "Проверяю видео…"; source = nil
         let key = ticket
         watchdog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds:18_000_000_000)
+            try? await Task.sleep(nanoseconds:25_000_000_000)
             guard !Task.isCancelled, let self, self.ticket == key else { return }
             self.cancel()
             self.report += "\nВремя проверки истекло. Можно повторить."
@@ -1396,13 +1449,22 @@ private struct CinemaPreferences: View {
             case 4: detail += "\nИсточник или формат не поддерживается"
             default: break
             }
+            if info["protectedMedia"] as? Bool == true {
+                self.report = detail + "\nЗащищённое видео. Используй плеер Wily."; return
+            }
+            if blob {
+                let count = (info["lists"] as? [String] ?? []).count
+                detail += "\nHLS и MP4 за 90 с — \(count)"
+                if info["dash"] as? Bool == true { detail += " · замечен DASH" }
+                if info["chunks"] as? Bool == true { detail += " · есть фрагменты" }
+            }
             let urls = self.candidates(info)
             guard !urls.isEmpty else {
-                self.report = detail + (blob ? "\nВидео собирается внутри Wily. Прямой ссылки для AVPlayer нет." : "\nНет доступной прямой HTTPS-ссылки.")
+                self.report = detail + (blob ? "\nНе вижу подходящего плейлиста. Выбери 4K в Wily и сразу повтори проверку." : "\nНет доступной прямой HTTPS-ссылки.")
                 return
             }
             var best = CGSize.zero
-            var failed = false
+            var failed = false, mismatch = false, silent = false
             for (index,url) in urls.enumerated() {
                 guard self.ticket == key else { return }
                 self.report = detail + "\nПроверяю источник \(index+1) из \(urls.count)…"
@@ -1416,7 +1478,10 @@ private struct CinemaPreferences: View {
                 do {
                     guard try await asset.load(.isPlayable) else { failed = true; continue }
                     let duration = try await asset.load(.duration).seconds
-                    if self.checkedDuration > 0 && duration.isFinite && abs(duration-self.checkedDuration)>5 { continue }
+                    if blob && (!duration.isFinite || self.checkedDuration < 180 || abs(duration-self.checkedDuration)>5) {
+                        mismatch = true; continue
+                    }
+                    if self.checkedDuration > 0 && duration.isFinite && abs(duration-self.checkedDuration)>5 { mismatch = true; continue }
                     let variants = (try? await asset.load(.variants)) ?? []
                     var sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
                     if sizes.isEmpty, let track = try await asset.loadTracks(withMediaType:.video).first {
@@ -1425,6 +1490,12 @@ private struct CinemaPreferences: View {
                     guard self.ticket == key else { return }
                     guard let size = sizes.max(by:{ $0.width < $1.width }), size.width.isFinite, size.height.isFinite,
                           size.width > 0, size.height > 0, size.width < 65536, size.height < 65536 else { failed = true; continue }
+                    if blob && size.width >= 3840 && size.height >= 1440 {
+                        let group = try? await asset.loadMediaSelectionGroup(for:.audible)
+                        let audio = try? await asset.loadTracks(withMediaType:.audio)
+                        guard self.ticket == key else { return }
+                        if group?.options.isEmpty != false && audio?.isEmpty != false { silent = true; continue }
+                    }
                     if size.width > best.width { best = size }
                     if size.width >= 3840 && size.height >= 1440 {
                         self.source = url
@@ -1434,8 +1505,10 @@ private struct CinemaPreferences: View {
                 } catch { failed = true }
             }
             guard self.ticket == key else { return }
+            if mismatch { detail += "\nИсключены потоки с другой или неизвестной длительностью." }
+            if silent { detail += "\nНайдено 4K без подтверждённой звуковой дорожки." }
             if best.width > 0 { detail += "\nМаксимум из проверенных — \(Int(best.width))×\(Int(best.height))" }
-            self.report = detail + (failed ? "\nAVPlayer не смог проверить часть источников." : "\n4K в доступных потоках не найден.")
+            self.report = detail + (failed ? "\nЧасть источников недоступна AVPlayer." : "\nПодходящий поток 4K не найден.")
         }
     }
 

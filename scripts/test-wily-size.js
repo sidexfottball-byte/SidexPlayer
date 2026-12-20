@@ -10,7 +10,7 @@ const code = swift.match(/private static let events = """\n([\s\S]*?)\n    """/)
 const width = 874, height = 402, gap = 17;
 const rect = (x, y, w, h) => ({x, y, left:x, top:y, width:w, height:h, right:x+w, bottom:y+h});
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.02, actual + ' != ' + expected);
-function fixture({w = 320, h = 168, clip = true, native = false, inFlow = false} = {}) {
+function fixture({observer, perf, w = 320, h = 168, clip = true, native = false, inFlow = false} = {}) {
     const eventQueue = [], messages = [];
     const dimensions = {w, h};
     const CSS = {transform:'none', rotate:'none', translate:'none', scale:'none', perspective:'none',
@@ -54,7 +54,7 @@ function fixture({w = 320, h = 168, clip = true, native = false, inFlow = false}
     const landscape = new EventTarget();
     landscape.matches = true;
     Object.assign(window,{
-        innerWidth:width, innerHeight:height, matchMedia:() => landscape,
+        PerformanceObserver:observer, performance:perf, innerWidth:width, innerHeight:height, matchMedia:() => landscape,
         requestAnimationFrame:fn => eventQueue.push(fn),
         visualViewport:new EventTarget(),
         webkit:{messageHandlers:{cinemaMode:{postMessage:()=>{}},
@@ -232,3 +232,29 @@ blobOnly.video.currentSrc='blob:opaque';blobOnly.fire('playing');
 assert.equal(blobOnly.window.sidexQuality().urls.length,0);
 assert.equal(blobOnly.window.sidexQuality().kind,'blob');
 console.log('PASS UHD: fallback history, diagnostic, pause, handoff, source change, protected and blob-only');
+let pushEntries, time=100;
+class PerfMonitor {
+    constructor(fn){pushEntries=items=>fn({getEntries:()=>items})}
+    observe(options){assert.equal(options.entryTypes[0],'resource')}
+}
+const listFixture=fixture({observer:PerfMonitor,perf:{now:()=>time}});
+const entry=(name, overrides={})=>({name:'https://example.org/'+name,startTime:time,initiatorType:'fetch',...overrides});
+const listVideo=listFixture.video;
+listVideo.currentSrc='blob:local-video';
+pushEntries([entry('master.m3u8?x=1'),entry('a.ts'),entry('film.mpd'),entry('chunk.m4s'),entry('error.m3u8',{responseStatus:403}),
+    entry('bad.m3u8',{initiatorType:'img'}),entry('get',{contentType:'application/vnd.apple.mpegurl'}),
+    entry('part.m3u8',{name:'http://example.org/movie.m3u8'}),entry('movie.mp4',{initiatorType:'video'})]);
+listFixture.fire('playing');
+const scan=listFixture.window.sidexQuality;
+assert.equal(scan().lists.length,2);
+assert.equal(scan().chunks,true);assert.equal(scan().dash,true);
+assert.equal(scan().lists[0],'https://example.org/master.m3u8?x=1');
+pushEntries([entry('2160p.m3u8'),entry('2160p.m3u8')]);
+assert.equal(scan().lists.length,3);assert.equal(scan().lists[0],'https://example.org/2160p.m3u8');
+listVideo.mediaKeys={};assert.equal(scan().lists.length,0);listVideo.mediaKeys=null;
+time+=90001;assert.equal(scan().lists.length,0);assert.equal(scan().dash,false);
+pushEntries([entry('master.m3u8')]);assert.equal(scan().lists.length,1);
+listFixture.window.dispatchEvent(new Event('popstate'));assert.equal(scan().lists.length,0);
+const buffered=fixture({perf:{now:()=>time,getEntriesByType:()=>[entry('backup.m3u8')]}});
+buffered.video.currentSrc='blob:video';buffered.fire('playing');assert.equal(buffered.window.sidexQuality().lists.length,1);
+console.log('PASS blob: HLS, MIME, MP4 filters, DASH & segments, expiry, navigation, duplicate and protected streams');
