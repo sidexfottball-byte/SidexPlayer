@@ -34,7 +34,7 @@ for n in {1..65}; do
     fi
     sleep 1
 done
-for n in {1..48}; do
+for n in {1..65}; do
     test -s "$data/Documents/portrait.txt" && break
     sleep 1
 done

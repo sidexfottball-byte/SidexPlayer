@@ -586,7 +586,7 @@ private enum WilyDisplayReason: String {
       window.sidexManifest = async raw => {
         const info = window.sidexQuality();
         if (!info || info.protectedMedia || ![...info.urls,...info.lists].includes(raw) ||
-            !raw.split('?')[0].toLowerCase().endsWith('.m3u8')) return {};
+            raw.split('?')[0].toLowerCase().endsWith('.mp4')) return {};
         const abort = new AbortController();
         const timer = setTimeout(()=>abort.abort(),3500);
         try {
@@ -599,7 +599,7 @@ private enum WilyDisplayReason: String {
             const {done,value} = await reader.read();
             if (done) break;
             bytes += value.byteLength;
-            if (bytes > 262144) return {};
+            if (bytes > 1048576) return {oversize:true};
             text += decoder.decode(value,{stream:true});
             if (text.length > 10 && !text.trimStart().startsWith('#EXTM3U')) return {};
           }
@@ -608,6 +608,11 @@ private enum WilyDisplayReason: String {
           const lines = text.split(String.fromCharCode(10)).map(x=>x.trim());
           if (lines.some(x=>x.startsWith('#EXT-X-SESSION-KEY:') ||
                 (x.startsWith('#EXT-X-KEY:') && !x.includes('METHOD=NONE')))) return {encrypted:true};
+          if (lines.some(x=>x.startsWith('#EXTINF:'))) {
+            const vod = lines.includes('#EXT-X-ENDLIST');
+            return {vod,media:vod ? text : '',base:response.url || raw,
+                    mapped:lines.some(x=>x.startsWith('#EXT-X-MAP:'))};
+          }
           let width = 0, height = 0, fixed = '';
           for (let i=0;i<lines.length-1;i++) {
             const line=lines[i];
@@ -624,7 +629,7 @@ private enum WilyDisplayReason: String {
                 direct(child.href) && child.pathname.toLowerCase().endsWith('.m3u8')) fixed=child.href;
           }
           return {width,height,fixed,master:width>=3840 ? text : '',base:response.url || raw};
-        } catch (_) { return {}; }
+        } catch (_) { return {readFailed:true}; }
         finally { clearTimeout(timer); abort.abort(); }
       };
       window.sidexHandoff = (command,seconds=0) => {
@@ -1437,8 +1442,8 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
     private let payload: Data
     private let address = URL(string:"sidex-uhd://local/\(UUID().uuidString)/master.m3u8")!
     private let queue = DispatchQueue(label:"studio.sidex.uhd.master")
-    init?(_ text:String, base:URL) {
-        guard text.utf8.count <= 262144, text.hasPrefix("#EXTM3U"),
+    init?(_ text:String, base:URL, mediaPlaylist:Bool = false) {
+        guard text.utf8.count <= 1048576, text.hasPrefix("#EXTM3U"),
               !text.contains("#EXT-X-SESSION-KEY:"), !text.contains("#EXT-X-KEY:"),
               !text.contains("#EXT-X-DEFINE:"), !text.contains("#EXT-X-CONTENT-STEERING:") else { return nil }
         func resolve(_ raw:String) -> String? {
@@ -1446,10 +1451,33 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
                   SiteAddress.https(url.absoluteString) != nil else { return nil }
             return url.absoluteString
         }
+        if mediaPlaylist {
+            guard text.contains("#EXT-X-ENDLIST"), text.contains("#EXTINF:"),
+                  !text.contains("#EXT-X-STREAM-INF:"), !text.contains("#EXT-X-I-FRAMES-ONLY"),
+                  !text.contains("#EXT-X-PART:"), !text.contains("#EXT-X-PRELOAD-HINT:") else { return nil }
+        }
         var result = ["#EXTM3U"], pending:String?, found = false
         for line in text.components(separatedBy:.newlines) {
             let tag = line.trimmingCharacters(in:.whitespaces)
             if tag.isEmpty || tag == "#EXTM3U" { continue }
+            if mediaPlaylist {
+                if tag.hasPrefix("#EXT-X-MAP:") {
+                    guard let marker = tag.range(of:"URI=\""),
+                          let end = tag[marker.upperBound...].firstIndex(of:"\""),
+                          let absolute = resolve(String(tag[marker.upperBound..<end])) else { return nil }
+                    var value = tag
+                    value.replaceSubrange(marker.upperBound..<end,with:absolute)
+                    result.append(value)
+                } else if tag.hasPrefix("#") {
+                    if tag.contains("URI=") { return nil }
+                    result.append(tag)
+                } else {
+                    guard let absolute = resolve(tag) else { return nil }
+                    result.append(absolute)
+                    found = true
+                }
+                continue
+            }
             if tag.hasPrefix("#EXT-X-STREAM-INF:") {
                 pending = tag
             } else if tag.hasPrefix("#EXT-X-MEDIA:") {
@@ -1479,6 +1507,12 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
         super.init()
     }
 
+#if DEBUG && targetEnvironment(simulator)
+    var sampleVariant: URL? {
+        String(decoding:payload,as:UTF8.self).components(separatedBy:.newlines)
+            .first(where:{ $0.hasPrefix("https://") }).flatMap { URL(string:$0) }
+    }
+#endif
     func makeAsset() -> AVURLAsset {
         let asset = AVURLAsset(url:address)
         asset.resourceLoader.setDelegate(self,queue:queue)
@@ -1536,21 +1570,31 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
         let start = ProcessInfo.processInfo.systemUptime
         func elapsed() -> Double { ProcessInfo.processInfo.systemUptime - start }
         func failure() -> Result {
-            if let status = item.errorLog()?.events.last?.errorStatusCode, (400...599).contains(status) {
-                return Result(label:"HTTP \(status)")
+            let events = item.errorLog()?.events ?? []
+            if let http = events.reversed().map({$0.errorStatusCode}).first(where:{(400...599).contains($0)}) {
+                return Result(label:"HTTP \(http)")
             }
-            if let error = item.error as NSError? {
-                let reason: String
-                switch error.code {
-                case -11828: reason = "формат не распознан"
-                case -11833: reason = "нет декодера"
-                case -11835: reason = "защищённое видео"
-                case -1001: reason = "тайм-аут сети"
-                default: reason = "ошибка AVPlayer"
-                }
-                return Result(label:"\(reason) (\(error.code))")
+            var error = (item.error ?? player.error) as NSError?
+            var codes = [Int]()
+            for _ in 0..<5 {
+                guard let e = error else { break }
+                if !codes.contains(e.code) { codes.append(e.code) }
+                error = e.userInfo[NSUnderlyingErrorKey] as? NSError
             }
-            return Result(label:"нет ответа за 8 с")
+            if let code = events.last?.errorStatusCode, code != 0 && !codes.contains(code) { codes.append(code) }
+            guard !codes.isEmpty else { return Result(label:"нет ответа за 8 с") }
+            let reason: String
+            switch codes.last {
+            case -11828: reason = "формат не распознан"
+            case -11833: reason = "нет декодера"
+            case -11835: reason = "защищённое видео"
+            case -1001: reason = "тайм-аут сети"
+            case -1009: reason = "соединение отсутствует"
+            case -1003,-1004: reason = "сервер недоступен"
+            case -1200,-1202: reason = "ошибка TLS"
+            default: reason = "AVPlayer"
+            }
+            return Result(label:reason + " (" + codes.map{ String($0) }.joined(separator:" → ") + ")")
         }
         let limit = Task {
             try? await Task.sleep(nanoseconds:8_000_000_000)
@@ -1604,6 +1648,12 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
         defer { withExtendedLifetime(master) {} }
         let result = await test(url,match:false,key:ticket,master:master)
         var message = (result.playable ? "PASS" : "CHECK") + " Apple UHD master " + result.label
+        if let branch = master.sampleVariant,
+           let (child,origin) = try? await URLSession.shared.data(for:URLRequest(url:branch,timeoutInterval:6)),
+           let media = UHDMaster(String(decoding:child,as:UTF8.self),base:origin.url ?? branch,mediaPlaylist:true) {
+            let single = await test(branch,match:false,key:ticket,master:media)
+            message += " · VOD " + single.label
+        } else { message += " · VOD unavailable" }
         let player = AVPlayer(playerItem:AVPlayerItem(asset:master.makeAsset()))
         player.isMuted = true
         player.play()
@@ -1622,7 +1672,7 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
     }
 #endif
     private func manifest(_ url:URL, web:WKWebView) async -> [String:Any] {
-        guard url.pathExtension.lowercased() == "m3u8" else { return [:] }
+        guard url.pathExtension.lowercased() != "mp4" else { return [:] }
         let value = try? await web.callAsyncJavaScript("return await window.sidexManifest(raw)",
             arguments:["raw":url.absoluteString],in:nil,in:.page)
         return value as? [String:Any] ?? [:]
@@ -1706,7 +1756,11 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
                 guard self.ticket == key else { return }
                 let row = "\n№\(index+1) "
                 if list["encrypted"] as? Bool == true { detail += row + "шифрованный HLS"; continue }
-                var header = ""
+                var header = url.pathExtension.lowercased() == "mp4" ? "MP4 · " : ""
+                if let vod = list["vod"] as? Bool {
+                    header = !vod ? "HLS live · " : (list["mapped"] as? Bool == true ? "HLS fMP4 · " : "HLS VOD · ")
+                } else if list["readFailed"] as? Bool == true { header = "WebKit не прочитал список · " }
+                else if list["oversize"] as? Bool == true { header = "список > 1 МБ · " }
                 if let w = list["width"] as? Int, let h = list["height"] as? Int, w>0 {
                     header = "HLS до \(w)×\(h) · "
                 } else if let code = list["http"] as? Int { header = "HTTP \(code) · " }
@@ -1718,11 +1772,19 @@ private final class UHDMaster: NSObject, AVAssetResourceLoaderDelegate {
                    let base = SiteAddress.https(raw), let filtered = UHDMaster(text,base:base) {
                     attempts.insert((url,filtered),at:0)
                 }
+                if let text = list["media"] as? String, let raw = list["base"] as? String,
+                   let base = SiteAddress.https(raw), let copy = UHDMaster(text,base:base,mediaPlaylist:true) {
+                    attempts.append((url,copy))
+                }
                 var labels = [String]()
                 for (attempt,master) in attempts {
                     let result = await self.test(attempt,match:blob,key:key,master:master)
                     guard self.ticket == key else { return }
-                    labels.append(result.label)
+                    if !labels.contains(result.label) { labels.append(result.label) }
+                    if master == nil && attempt == url && result.size.width > 0 && !result.playable {
+                        if result.size.width > best.width { best = result.size }
+                        break
+                    }
                     if result.size.width > best.width { best = result.size }
                     if result.playable {
                         self.selectedMaster = master

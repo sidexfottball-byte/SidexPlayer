@@ -278,6 +278,12 @@ async function checkMaster(){
     assert.equal((await inspect()).fixed,'');assert.equal((await inspect()).width,3840);
     body+='\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES';
     assert.equal((await inspect()).encrypted,true);
+    body='#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:6,\n001.m4s\n#EXT-X-ENDLIST\n';
+    assert.equal((await inspect()).mapped,true);assert.equal((await inspect()).media,body);
+    body=body.replace('#EXT-X-ENDLIST','');
+    assert.equal((await inspect()).media,'');
+    body+='#EXT-X-KEY:METHOD=AES-128\n#EXT-X-ENDLIST';
+    assert.equal((await inspect()).encrypted,true);
     sample.window.fetch=async()=>({ok:false,status:403});
     assert.equal((await inspect()).http,403);
     sample.video.mediaKeys={};
