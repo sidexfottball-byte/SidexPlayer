@@ -68,12 +68,9 @@ private struct CinemaIntro: View {
 struct PlayerHome: View {
     @EnvironmentObject private var library: Library
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @State private var showDisplayControls = false
     @State private var chooseDisplay = false
     @State private var showDisplayGeometry = false
     @State private var displayGeometry = ""
-    @State private var displayTask: Task<Void, Never>?
     @State private var intro = true
     @StateObject private var client = WilyClient()
     var body: some View {
@@ -101,29 +98,32 @@ struct PlayerHome: View {
             } else if client.busy && !intro {
                 ProgressView().tint(.white).allowsHitTesting(false)
             }
-            if client.playing && client.displayMode != nil && (showDisplayControls || voiceOver) {
-                VStack {
-                    HStack {
-                        Spacer()
-                        Button { chooseDisplay = true } label: {
-                            Image(systemName:"arrow.up.left.and.arrow.down.right")
-                                .font(.system(size:17,weight:.semibold))
-                                .frame(width:44,height:44)
-                                .background(.black.opacity(0.65),in:Circle())
-                        }.buttonStyle(.plain)
-                         .accessibilityLabel("Размер видео SIDEX")
-                         .accessibilityValue(client.displayMode?.label ?? "")
-                    }
-                    if client.unavailableDisplay {
-                        Text("Этот режим размера недоступен в текущем плеере.")
-                            .font(.caption).padding(8).background(.black.opacity(0.7),in:Capsule())
-                            .allowsHitTesting(false)
-                    }
-                    Spacer()
-                }.padding(.trailing,12).padding(.top,8)
-            }
             if intro { CinemaIntro().transition(.opacity).allowsHitTesting(false) }
-        }.statusBarHidden(intro || client.playing)
+        }
+        // The app's entry stays at the lower centre, clear of Wily's gear and
+        // the iPhone's cutout. Its visibility does not depend on a media event.
+        .overlay(alignment:.bottom) {
+            GeometryReader { geometry in
+                if geometry.size.width > geometry.size.height && !intro && !client.libraryVisible {
+                    VStack {
+                        Spacer(minLength:0)
+                        Button { chooseDisplay = true } label: {
+                            Label("Размер SIDEX",systemImage:"arrow.up.left.and.arrow.down.right")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal,13)
+                                .frame(minHeight:44)
+                                .foregroundStyle(.white)
+                                .background(.black.opacity(0.82),in:Capsule())
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.36),lineWidth:1))
+                        }.buttonStyle(.plain)
+                         .accessibilityIdentifier("wily-sidex-display")
+                         .accessibilityValue(client.displayMode?.label ?? "Диагностика")
+                         .frame(maxWidth:.infinity)
+                    }.padding(.bottom,max(6,geometry.safeAreaInsets.bottom + 5))
+                }
+            }
+        }
+        .statusBarHidden(intro || client.playing)
          .persistentSystemOverlays(client.playing ? .hidden : .automatic)
          .task {
             try? await Task.sleep(nanoseconds:1_180_000_000)
@@ -133,27 +133,13 @@ struct PlayerHome: View {
          .onChange(of:phase) { value in
             if value == .active && !client.libraryVisible { CinemaOrientation.playback(client.playing) }
          }
-         .onChange(of:client.displayPulse) { _ in
-            guard client.playing && client.displayMode != nil else { return }
-            showDisplayControls = true
-            displayTask?.cancel()
-            displayTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds:4_000_000_000)
-                if !Task.isCancelled { showDisplayControls = false }
-            }
-         }
-         .onChange(of:client.playing) { active in
-            if !active {
-                displayTask?.cancel()
-                showDisplayControls = false
-                chooseDisplay = false
-            }
-         }
          .confirmationDialog("Размер видео SIDEX",isPresented:$chooseDisplay,titleVisibility:.visible) {
-            ForEach(WilyDisplayMode.allCases,id:\.self) { mode in
-                Button(mode == client.displayMode ? "✓ " + mode.label : mode.label) { client.resizeVideo(mode) }
+            if client.canResizeVideo {
+                ForEach(WilyDisplayMode.allCases,id:\.self) { mode in
+                    Button(mode == client.displayMode ? "✓ " + mode.label : mode.label) { client.resizeVideo(mode) }
+                }
             }
-            if let mode = client.displayMode, mode != .original {
+            if client.canResizeVideo, let mode = client.displayMode, mode != .original {
                 if client.displayShift < 24 {
                     Button("Сдвинуть кадр ниже (+4 пт)") { client.shiftVideo(by:4) }
                 }
@@ -167,15 +153,13 @@ struct PlayerHome: View {
                     displayGeometry = geometry
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds:350_000_000)
-                        if client.playing { showDisplayGeometry = true }
+                        if !client.libraryVisible { showDisplayGeometry = true }
                     }
                 }
             }
             Button("Отмена",role:.cancel) {}
          } message: {
-            Text(client.displayShift > 0
-                 ? "Сдвиг вниз: \(client.displayShift) пт. Сверху может появиться поле."
-                 : "«Уместить» сохраняет весь кадр. Заполнение и сдвиг могут обрезать края.")
+            Text(client.displayMenuMessage)
          }
          .alert("Границы видео",isPresented:$showDisplayGeometry) {
             Button("Закрыть",role:.cancel) {}
@@ -207,6 +191,23 @@ private enum WilyDisplayMode: String, CaseIterable {
     }
 }
 
+
+private enum WilyDisplayReason: String {
+    case waiting, systemFullscreen, webFullscreen, pictureInPicture, nativeControls, geometry, clipped
+
+    var message: String {
+        switch self {
+        case .waiting: return "SIDEX пока не видит отдельное видео Wily в этом окне."
+        case .systemFullscreen: return "Системный полноэкранный плеер управляется iPhone. Выйди из него штатной кнопкой плеера."
+        case .webFullscreen: return "Wily открыло отдельный полноэкранный режим. Выйди из него кнопкой Wily и вернись к просмотру внутри приложения."
+        case .pictureInPicture: return "Сначала верни видео из режима «Картинка в картинке»."
+        case .nativeControls: return "Размер этого видео сейчас задаёт встроенный плеер. Его кнопки SIDEX не заменяет."
+        case .geometry: return "Это видео не занимает управляемую область окна SIDEX."
+        case .clipped: return "Разметка Wily не позволяет безопасно применить выбранный размер. Диагностика доступна."
+        }
+    }
+}
+
 @MainActor private final class VideoBridge: NSObject, WKScriptMessageHandler {
     weak var owner: WilyClient?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -216,8 +217,9 @@ private enum WilyDisplayMode: String, CaseIterable {
         } else if message.name == "cinemaSize" {
             if let body = message.body as? [String:Any], let raw = body["mode"] as? String {
                 owner?.setDisplayMode(WilyDisplayMode(rawValue:raw), shift:body["shift"] as? Int ?? 0,
-                                      unavailable:body["unavailable"] as? Bool == true)
-            } else if message.body as? String == "reveal" { owner?.revealDisplay() }
+                                      unavailable:body["unavailable"] as? Bool == true,
+                                      reason:(body["reason"] as? String).flatMap { WilyDisplayReason(rawValue:$0) })
+            }
         }
     }
 }
@@ -230,9 +232,15 @@ private enum WilyDisplayMode: String, CaseIterable {
     @Published var libraryVisible = false
     @Published var issue: String?
     @Published private(set) var displayMode: WilyDisplayMode?
-    @Published private(set) var displayPulse = 0
+    @Published private(set) var displayReason: WilyDisplayReason? = .waiting
     @Published private(set) var displayShift = 0
     @Published private(set) var unavailableDisplay = false
+    var canResizeVideo: Bool { playing && displayMode != nil && !unavailableDisplay }
+    var displayMenuMessage: String {
+        if !canResizeVideo { return (displayReason ?? .waiting).message }
+        if displayShift > 0 { return "Сдвиг вниз: \(displayShift) пт. Сверху может появиться поле." }
+        return "«Уместить» сохраняет весь кадр. Заполнение и сдвиг могут обрезать края."
+    }
     private var deadline: Task<Void,Never>?
     private var started = false
 
@@ -269,13 +277,14 @@ private enum WilyDisplayMode: String, CaseIterable {
       landscape?.addEventListener('change', updateViewport);
 
       let requestedMode = 'fit', displayedMode = null, sizeUnavailable = false, sizingFrame = 0, styledVideo = null;
-      let requestedShift = 0, displayedShift = 0;
-      const publishSize = (mode, unavailable = false, shift = 0) => {
-        if (mode === displayedMode && unavailable === sizeUnavailable && shift === displayedShift) return;
+      let requestedShift = 0, displayedShift = 0, sizingReason = '';
+      const publishSize = (mode, unavailable = false, shift = 0, reason = '') => {
+        if (mode === displayedMode && unavailable === sizeUnavailable && shift === displayedShift && reason === sizingReason) return;
+        sizingReason = reason;
         displayedShift = shift;
         displayedMode = mode;
         sizeUnavailable = unavailable;
-        window.webkit.messageHandlers.cinemaSize?.postMessage({mode: mode || '', unavailable, shift});
+        window.webkit.messageHandlers.cinemaSize?.postMessage({mode: mode || '', unavailable, shift, reason});
       };
       const restoreVideo = () => {
         if (!styledVideo) return;
@@ -309,12 +318,18 @@ private enum WilyDisplayMode: String, CaseIterable {
       const setVideoSize = () => {
         restoreVideo();
         const video = current;
-        if (!landscape?.matches || !reported || !video?.isConnected || !video.videoWidth || !video.videoHeight ||
-            video.controls || video.webkitDisplayingFullscreen || document.fullscreenElement ||
-            ['fullscreen', 'picture-in-picture'].includes(video.webkitPresentationMode)) {
-          publishSize(null);
-          return;
+        if (!landscape?.matches) { publishSize(null); return; }
+        if (document.fullscreenElement) { publishSize(null, false, 0, 'webFullscreen'); return; }
+        if (video?.webkitDisplayingFullscreen || video?.webkitPresentationMode === 'fullscreen') {
+          publishSize(null, false, 0, 'systemFullscreen'); return;
         }
+        if (video?.webkitPresentationMode === 'picture-in-picture') {
+          publishSize(null, false, 0, 'pictureInPicture'); return;
+        }
+        if (!reported || !video?.isConnected || !video.videoWidth || !video.videoHeight) {
+          publishSize(null, false, 0, 'waiting'); return;
+        }
+        if (video.controls) { publishSize(null, false, 0, 'nativeControls'); return; }
         const rect = video.getBoundingClientRect();
         const width = window.innerWidth, height = window.innerHeight;
         if (!width || !height || rect.width < width * 0.4 || rect.height < height * 0.4 ||
@@ -322,7 +337,7 @@ private enum WilyDisplayMode: String, CaseIterable {
             Math.min(height, rect.bottom) <= Math.max(0, rect.top) ||
             Math.abs((window.visualViewport?.scale || 1) - 1) > 0.05 ||
             getComputedStyle(video).visibility !== 'visible') {
-          publishSize(null);
+          publishSize(null, false, 0, 'geometry');
           return;
         }
         if (requestedMode === 'original') {
@@ -385,7 +400,8 @@ private enum WilyDisplayMode: String, CaseIterable {
           publishSize(requestedMode, false, requestedShift);
           return;
         }
-        if (displayedMode) publishSize('original', true);
+        if (displayedMode) publishSize('original', true, 0, 'clipped');
+        else publishSize(null, false, 0, 'clipped');
       };
       const scheduleSize = () => {
         if (!landscape || sizingFrame || !window.requestAnimationFrame) return;
@@ -396,9 +412,6 @@ private enum WilyDisplayMode: String, CaseIterable {
         window.visualViewport?.addEventListener('resize', scheduleSize);
         landscape.addEventListener('change', scheduleSize);
         document.addEventListener('resize', event => { if (event.target === current) scheduleSize(); }, true);
-        document.addEventListener('pointerdown', () => {
-          if (displayedMode) window.webkit.messageHandlers.cinemaSize?.postMessage('reveal');
-        }, {passive: true, capture: true});
         window.sidexCinemaSize = mode => {
           if (!['fit', 'height', 'fill', 'original'].includes(mode) || !displayedMode) return;
           requestedMode = mode;
@@ -534,11 +547,11 @@ private enum WilyDisplayMode: String, CaseIterable {
         libraryVisible = true
     }
     func resizeVideo(_ mode: WilyDisplayMode) {
-        guard playing, displayMode != nil else { return }
+        guard canResizeVideo else { return }
         web.evaluateJavaScript("window.sidexCinemaSize?.('\(mode.rawValue)')", completionHandler:nil)
     }
     func shiftVideo(by step: Int) {
-        guard playing, displayMode != nil, [-4,0,4].contains(step) else { return }
+        guard canResizeVideo, [-4,0,4].contains(step) else { return }
         web.evaluateJavaScript("window.sidexCinemaShift?.(\(step))", completionHandler:nil)
     }
     func readDisplayGeometry(_ completed: @escaping (String) -> Void) {
@@ -548,10 +561,14 @@ private enum WilyDisplayMode: String, CaseIterable {
             let gap = max(0,window.bounds.maxY - frame.maxY)
             native = "Окно \(Int(window.bounds.width))×\(Int(window.bounds.height)) пт\nWebView \(Int(frame.width))×\(Int(frame.height)) пт, низ \(Int(frame.maxY))\nДо нижнего края окна \(Int(gap.rounded())) пт; safe area \(Int(window.safeAreaInsets.bottom)) пт"
         } else { native = "Видео не находится в окне приложения." }
-        let mode = displayMode?.label ?? "Не определён"
+        let mode = canResizeVideo ? displayMode?.label ?? "Не определён" : "Диагностика"
         let shift = displayShift
+        let reason = displayReason?.message
         web.evaluateJavaScript("window.sidexCinemaGeometry?.()") { value, _ in
-            guard let metrics = value as? [String:Any] else { completed(native + "\nВеб-геометрия недоступна."); return }
+            guard let metrics = value as? [String:Any] else {
+                completed(([native, "Веб-геометрия недоступна."] + (reason.map { [$0] } ?? [])).joined(separator:"\n"))
+                return
+            }
             func number(_ key: String) -> String {
                 guard let number = metrics[key] as? NSNumber, number.doubleValue.isFinite,
                       abs(number.doubleValue) < 100_000 else { return "—" }
@@ -560,20 +577,14 @@ private enum WilyDisplayMode: String, CaseIterable {
             let viewport = "Веб-область \(number("width"))×\(number("height")) CSS пкс; видимая высота \(number("visibleHeight")), отступ \(number("visibleTop"))"
             let clip = "Низ обрезающего блока \(number("clipBottom")) CSS пкс"
             let video = "Видео: (\(number("videoX")), \(number("videoY"))) \(number("videoWidth"))×\(number("videoHeight")) CSS пкс\nКадр \(number("sourceWidth"))×\(number("sourceHeight")) пкс"
-            completed([native, viewport, clip, video, "Режим: \(mode). Сдвиг: \(shift) пт."].joined(separator:"\n"))
+            completed(([native, viewport, clip, video, "Режим: \(mode). Сдвиг: \(shift) пт."] + (reason.map { [$0] } ?? [])).joined(separator:"\n"))
         }
     }
-    func revealDisplay() {
-        guard playing, displayMode != nil else { return }
-        displayPulse += 1
-    }
-    func setDisplayMode(_ mode: WilyDisplayMode?, shift: Int = 0, unavailable: Bool) {
-        let safeShift = min(24,max(0,shift))
-        let changed = displayMode != mode || unavailableDisplay != unavailable || displayShift != safeShift
+    func setDisplayMode(_ mode: WilyDisplayMode?, shift: Int = 0, unavailable: Bool, reason: WilyDisplayReason? = nil) {
         displayMode = mode
-        displayShift = safeShift
+        displayShift = min(24,max(0,shift))
         unavailableDisplay = unavailable
-        if changed { revealDisplay() }
+        displayReason = reason
     }
     func setPlayback(_ active: Bool) {
         guard active != playing, !active || !libraryVisible else { return }

@@ -58,7 +58,7 @@ function fixture({w = 320, h = 168, clip = true, native = false, inFlow = false}
         requestAnimationFrame:fn => eventQueue.push(fn),
         visualViewport:new EventTarget(),
         webkit:{messageHandlers:{cinemaMode:{postMessage:()=>{}},
-            cinemaSize:{postMessage: msg => messages.push(typeof msg==='string' ? msg : [msg.mode,msg.unavailable])}}}
+            cinemaSize:{postMessage: msg => messages.push(typeof msg==='string' ? msg : [msg.mode,msg.unavailable,msg.reason])}}}
     });
     function flush() { while (eventQueue.length) eventQueue.shift()(); }
     vm.runInNewContext(code,{
@@ -88,32 +88,32 @@ close(app.frame().bottom, height);
 close(app.frame().top, 0);
 assert.ok(app.frame().left > 0);
 assert.equal(app.video.style.getPropertyValue('position'),'fixed');
-assert.deepEqual(app.messages.at(-1),['fit',false]);
+assert.deepEqual(app.messages.at(-1),['fit',false,'']);
 app.select('height');
 close(app.frame().bottom,height);
-assert.deepEqual(app.messages.at(-1),['height',false]);
+assert.deepEqual(app.messages.at(-1),['height',false,'']);
 app.select('fill');
 close(app.frame().left,0);
 close(app.frame().right,width);
 assert.ok(app.frame().top < 0 && app.frame().bottom > height);
-assert.deepEqual(app.messages.at(-1),['fill',false]);
+assert.deepEqual(app.messages.at(-1),['fill',false,'']);
 app.select('original');
 close(app.frame().bottom,height-gap);
 assert.equal(app.video.style.getPropertyValue('object-fit'),'scale-down');
 assert.equal(app.video.style.getPropertyValue('position'),'');
 app.document.dispatchEvent(new Event('pointerdown'));
-assert.equal(app.messages.at(-1),'reveal');
+assert.notEqual(app.messages.at(-1),'reveal','native entry does not depend on webpage taps');
 app.select('fit');
 app.landscape.matches=false;
 app.landscape.dispatchEvent(new Event('change'));
 app.flush();
 close(app.frame().bottom,height-gap);
-assert.deepEqual(app.messages.at(-1),['',false]);
+assert.deepEqual(app.messages.at(-1),['',false,'']);
 app.landscape.matches=true;
 app.landscape.dispatchEvent(new Event('change')); app.flush();
 app.window.dispatchEvent(new Event('pagehide')); app.flush();
 close(app.frame().bottom,height-gap);
-assert.deepEqual(app.messages.at(-1),['',false]);
+assert.deepEqual(app.messages.at(-1),['',false,'waiting']);
 
 const wide = fixture({w:320,h:128,clip:false});
 wide.fire('playing');
@@ -126,10 +126,27 @@ assert.equal(wide.video.style.getPropertyValue('transform'),'');
 const system = fixture({native:true});
 system.fire('playing');
 system.select('fill');
-assert.equal(system.messages.length,0);
+assert.deepEqual(system.messages.at(-1),['',false,'nativeControls']);
 close(system.frame().bottom,height-gap);
 const typed = fixture({inFlow:true});
 typed.fire('playing');
-assert.equal(typed.messages.length,0); // cannot safely take an in-flow video out of its clipped parent
+assert.deepEqual(typed.messages.at(-1),['',false,'clipped']); // cannot safely take an in-flow video out of its clipped parent
 
+const mediaFullscreen = fixture();
+mediaFullscreen.video.webkitDisplayingFullscreen = true;
+mediaFullscreen.fire('playing');
+assert.deepEqual(mediaFullscreen.messages.at(-1),['',false,'systemFullscreen']);
+const pip = fixture();
+pip.video.webkitPresentationMode = 'picture-in-picture';
+pip.fire('playing');
+assert.deepEqual(pip.messages.at(-1),['',false,'pictureInPicture']);
+const webFullscreen = fixture();
+webFullscreen.document.fullscreenElement = webFullscreen.video;
+webFullscreen.fire('playing');
+assert.deepEqual(webFullscreen.messages.at(-1),['',false,'webFullscreen']);
+const entry = swift.slice(swift.indexOf('.overlay(alignment:.bottom)'), swift.indexOf('.statusBarHidden(intro || client.playing)'));
+assert.match(entry, /geometry.size.width > geometry.size.height/);
+assert.match(entry, /Размер SIDEX/);
+assert.doesNotMatch(entry, /if client.playing|client.displayMode != nil|displayPulse|Task.sleep/);
+assert.match(swift,/if client.canResizeVideo[\s\S]*?Проверить границы видео/);
 console.log('PASS Wily size: 17pt gap restored to bottom in Fit/Height, Fill and exit; system/unusable layouts remain untouched');
