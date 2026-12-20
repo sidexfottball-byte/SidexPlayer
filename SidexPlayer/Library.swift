@@ -7,6 +7,8 @@ final class Library: ObservableObject {
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var favoriteItems: [Track] = []
     @Published private(set) var historyItems: [Track] = []
+    @Published private(set) var playCounts: [String: Int] = [:]
+    @Published private(set) var lastPlayed: [String: Date] = [:]
     @Published private(set) var isImporting = false
     @Published private(set) var downloading: Set<String> = []
     @Published var downloadError: String?
@@ -16,6 +18,8 @@ final class Library: ObservableObject {
         var playlists: [Playlist]
         var favorites: [Track]?
         var history: [Track]?
+        var playCounts: [String: Int]?
+        var lastPlayed: [String: Date]?
     }
 
     init() { load() }
@@ -35,10 +39,13 @@ final class Library: ObservableObject {
         }
         favoriteItems = store.favorites ?? []
         historyItems = store.history ?? []
+        playCounts = store.playCounts ?? [:]
+        lastPlayed = store.lastPlayed ?? [:]
     }
 
     private func save() {
-        let store = Store(tracks: tracks, playlists: playlists, favorites: favoriteItems, history: historyItems)
+        let store = Store(tracks: tracks, playlists: playlists, favorites: favoriteItems, history: historyItems,
+                          playCounts: playCounts, lastPlayed: lastPlayed)
         if let data = try? JSONEncoder().encode(store) {
             try? data.write(to: Storage.storeURL, options: .atomic)
         }
@@ -162,8 +169,43 @@ final class Library: ObservableObject {
         historyItems.removeAll { Library.key($0) == k || $0.id == t.id }
         historyItems.insert(t, at: 0)
         if historyItems.count > 50 { historyItems.removeLast(historyItems.count - 50) }
+        playCounts[k, default: 0] += 1
+        lastPlayed[k] = Date()
+        rememberForSmartLists(t)
         save()
     }
+
+    /// Online tracks are kept so "Часто слушаю" can still play them.
+    @Published private(set) var smartItems: [Track] = []
+
+    private func rememberForSmartLists(_ t: Track) {
+        guard t.remoteURL != nil else { return }
+        let k = Library.key(t)
+        smartItems.removeAll { Library.key($0) == k }
+        smartItems.insert(t, at: 0)
+        if smartItems.count > 200 { smartItems.removeLast(smartItems.count - 200) }
+    }
+
+    /// Most played tracks.
+    var frequent: [Track] {
+        var pool: [String: Track] = [:]
+        for t in historyItems + smartItems + tracks { pool[Library.key(t)] = pool[Library.key(t)] ?? t }
+        let ranked = playCounts.filter { $0.value > 0 }.sorted { $0.value > $1.value }
+        return resolve(ranked.prefix(50).compactMap { pool[$0.key] })
+    }
+
+    /// Library tracks not played for the longest time (never played first).
+    var forgotten: [Track] {
+        let weekAgo = Date().addingTimeInterval(-7 * 24 * 3600)
+        return tracks
+            .filter { $0.kind != .voice }
+            .filter { (lastPlayed[Library.key($0)] ?? .distantPast) < weekAgo }
+            .sorted { (lastPlayed[Library.key($0)] ?? .distantPast) < (lastPlayed[Library.key($1)] ?? .distantPast) }
+            .prefix(50)
+            .map { $0 }
+    }
+
+    func playCount(_ t: Track) -> Int { playCounts[Library.key(t)] ?? 0 }
 
     func clearHistory() {
         historyItems = []
@@ -315,6 +357,7 @@ final class Library: ObservableObject {
             t("Последний поезд", "SIDEX", .music, 232, 40000)
         ]
         favoriteItems = [tracks[0], tracks[2], tracks[3]]
+        playCounts = [Library.key(tracks[0]): 24, Library.key(tracks[3]): 17, Library.key(tracks[2]): 9, Library.key(tracks[5]): 4]
         historyItems = Array(tracks.prefix(5))
         playlists = [
             Playlist(id: UUID(), name: "Для тренировки", trackIDs: tracks.filter { $0.kind == .music }.map(\.id), dateCreated: now),

@@ -22,9 +22,9 @@ struct QuranView: View {
                             }
                             .frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Чтец").font(.caption).foregroundStyle(Theme.inkSoft)
-                                Text(r.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                Text(r.moshaf).font(.caption2).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                                Text("Чтец").font(.caption).foregroundStyle(Theme.fgSoft)
+                                Text(r.name).font(.body.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                                Text(r.moshaf).font(.caption2).foregroundStyle(Theme.fgSoft).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             Text("Сменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.red)
@@ -82,23 +82,23 @@ struct SuraRow: View {
             ZStack {
                 Image(systemName: "diamond")
                     .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(isCurrent ? Theme.red : Theme.ink.opacity(0.5))
+                    .foregroundStyle(isCurrent ? Theme.red : Theme.fg.opacity(0.5))
                 Text("\(sura?.id ?? 0)")
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(Theme.fg)
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(sura?.title ?? track.title)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(isCurrent ? Theme.red : Theme.ink)
+                    .foregroundStyle(isCurrent ? Theme.red : Theme.fg)
                     .lineLimit(1)
                 Text(sura.map { s in
                     let place = (s.makkia ?? 1) == 1 ? "Мекканская" : "Мединская"
                     return [s.meaning, place].compactMap { $0 }.joined(separator: " · ")
                 } ?? "")
                     .lineLimit(1)
-                    .font(.caption).foregroundStyle(Theme.inkSoft)
+                    .font(.caption).foregroundStyle(Theme.fgSoft)
             }
             Spacer(minLength: 0)
             if isCurrent {
@@ -128,8 +128,8 @@ struct ReciterPicker: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).foregroundStyle(Theme.ink)
-                            Text("\(r.moshaf) · \(r.surahs.count) сур").font(.caption).foregroundStyle(Theme.inkSoft)
+                            Text(r.name).foregroundStyle(Theme.fg)
+                            Text("\(r.moshaf) · \(r.surahs.count) сур").font(.caption).foregroundStyle(Theme.fgSoft)
                         }
                         Spacer()
                         if r.id == quran.selected?.id {
@@ -170,7 +170,7 @@ struct OnlineMusicView: View {
 
                 if !audius.tracks.isEmpty {
                     Text("Музыка с Audius: бесплатно и легально, треки выкладывают сами артисты.")
-                        .font(.caption2).foregroundStyle(Theme.inkSoft)
+                        .font(.caption2).foregroundStyle(Theme.fgSoft)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
@@ -198,11 +198,11 @@ struct OnlineStatus: View {
 
     var body: some View {
         if loading {
-            ProgressView().tint(Theme.ink).padding(24).glass(cornerRadius: 20)
+            ProgressView().tint(Theme.fg).padding(24).glass(cornerRadius: 20)
         } else if let error {
             VStack(spacing: 12) {
-                Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(Theme.inkSoft)
-                Text(error).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(Theme.fgSoft)
+                Text(error).font(.subheadline).foregroundStyle(Theme.fg).multilineTextAlignment(.center)
                 Button(action: retry) {
                     Text("Повторить").fontWeight(.semibold).foregroundStyle(.white)
                         .padding(.horizontal, 22).padding(.vertical, 10)

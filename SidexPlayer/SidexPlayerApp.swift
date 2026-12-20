@@ -9,6 +9,7 @@ struct SidexPlayerApp: App {
     @StateObject private var audius = AudiusService()
     @StateObject private var equalizer = Equalizer()
     @StateObject private var prayer = PrayerService()
+    @AppStorage("appTheme") private var appTheme = "system"
 
     var body: some Scene {
         WindowGroup {
@@ -21,7 +22,7 @@ struct SidexPlayerApp: App {
                 .environmentObject(equalizer)
                 .environmentObject(prayer)
                 .tint(Theme.red)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(appTheme.colorScheme)
                 .onOpenURL { url in
                     Task { await library.importFiles([url]) }
                 }

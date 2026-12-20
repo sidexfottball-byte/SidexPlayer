@@ -2,15 +2,22 @@ import SwiftUI
 
 /// Favourites or recently played.
 struct CollectionView: View {
-    enum Mode { case favorites, history }
+    enum Mode { case favorites, history, frequent, forgotten }
     let mode: Mode
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
 
     var body: some View {
-        let items = mode == .favorites ? library.favorites : library.history
+        let items: [Track] = {
+            switch mode {
+            case .favorites: return library.favorites
+            case .history: return library.history
+            case .frequent: return library.frequent
+            case .forgotten: return library.forgotten
+            }
+        }()
         List {
-            ScreenHeader(title: mode == .favorites ? "Избранное" : "Недавно слушал", subtitle: countText(items.count))
+            ScreenHeader(title: title, subtitle: countText(items.count))
             if !items.isEmpty {
                 Button { player.play(items, startAt: 0) } label: {
                     HStack {
@@ -30,9 +37,13 @@ struct CollectionView: View {
             ForEach(items) { t in
                 HStack(spacing: 8) {
                     TrackRow(track: t)
+                    if mode == .frequent {
+                        Text("\(library.playCount(t))×").font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.fgSoft)
+                    }
                     Button { library.toggleFavorite(t) } label: {
                         Image(systemName: library.isFavorite(t) ? "heart.fill" : "heart")
-                            .foregroundStyle(library.isFavorite(t) ? Theme.red : Theme.inkSoft)
+                            .foregroundStyle(library.isFavorite(t) ? Theme.red : Theme.fgSoft)
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
@@ -45,10 +56,10 @@ struct CollectionView: View {
         .overlay {
             if items.isEmpty {
                 VStack(spacing: 12) {
-                    Image(systemName: mode == .favorites ? "heart" : "clock.arrow.circlepath")
-                        .font(.system(size: 40)).foregroundStyle(Theme.inkSoft)
-                    Text(mode == .favorites ? "Нажми на сердечко у трека, и он появится здесь." : "Здесь будут треки, которые ты слушал.")
-                        .font(.subheadline).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
+                    Image(systemName: icon)
+                        .font(.system(size: 40)).foregroundStyle(Theme.fgSoft)
+                    Text(emptyText)
+                        .font(.subheadline).foregroundStyle(Theme.fgSoft).multilineTextAlignment(.center)
                 }
                 .padding(28).glass(cornerRadius: 24).padding(24)
             }
@@ -56,11 +67,67 @@ struct CollectionView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if mode == .history, !items.isEmpty {
-                    Button("Очистить") { library.clearHistory() }.foregroundStyle(Theme.ink)
+                    Button("Очистить") { library.clearHistory() }.foregroundStyle(Theme.fg)
                 }
             }
         }
         .miniPlayerInset()
+    }
+}
+
+extension CollectionView {
+    var title: String {
+        switch mode {
+        case .favorites: return "Избранное"
+        case .history: return "Недавно слушал"
+        case .frequent: return "Часто слушаю"
+        case .forgotten: return "Давно не слушал"
+        }
+    }
+
+    var icon: String {
+        switch mode {
+        case .favorites: return "heart"
+        case .history: return "clock.arrow.circlepath"
+        case .frequent: return "flame"
+        case .forgotten: return "hourglass"
+        }
+    }
+
+    var emptyText: String {
+        switch mode {
+        case .favorites: return "Нажми на сердечко у трека, и он появится здесь."
+        case .history: return "Здесь будут треки, которые ты слушал."
+        case .frequent: return "Слушай музыку, и здесь появятся твои любимые треки."
+        case .forgotten: return "Ты слушал всё за последнюю неделю."
+        }
+    }
+}
+
+/// Auto-made playlists at the top of the Playlists tab.
+struct SmartPlaylistRows: View {
+    @EnvironmentObject var library: Library
+
+    var body: some View {
+        row(.frequent, "flame.fill", "Часто слушаю", library.frequent.count)
+        row(.forgotten, "hourglass", "Давно не слушал", library.forgotten.count)
+    }
+
+    private func row(_ mode: CollectionView.Mode, _ icon: String, _ title: String, _ count: Int) -> some View {
+        NavigationLink { CollectionView(mode: mode) } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.red)
+                    Image(systemName: icon).foregroundStyle(.white)
+                }
+                .frame(width: 50, height: 50)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                    Text("Умный плейлист · \(countText(count))").font(.caption).foregroundStyle(Theme.fgSoft)
+                }
+            }
+        }
+        .glassRow()
     }
 }
 
@@ -87,8 +154,8 @@ struct CollectionTiles: View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(Theme.red).font(.title3)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("\(count)").font(.caption).foregroundStyle(Theme.inkSoft)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text("\(count)").font(.caption).foregroundStyle(Theme.fgSoft)
             }
             Spacer(minLength: 0)
         }

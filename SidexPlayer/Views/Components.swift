@@ -54,7 +54,7 @@ struct ArtworkView: View {
             ZStack {
                 LinearGradient(colors: [Theme.paper, Theme.paperDeep],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                SDMark(size: size * 0.78)
+                SDMark(size: size * 0.78, ink: Theme.ink)
             }
         }
     }
@@ -70,12 +70,12 @@ struct DownloadButton: View {
             if library.isDownloaded(track.sourceKey) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.red)
             } else if let key = track.sourceKey, library.downloading.contains(key) {
-                ProgressView().tint(Theme.ink)
+                ProgressView().tint(Theme.fg)
             } else {
                 Button {
                     Task { await library.download(track) }
                 } label: {
-                    Image(systemName: "arrow.down.circle").foregroundStyle(Theme.ink)
+                    Image(systemName: "arrow.down.circle").foregroundStyle(Theme.fg)
                 }
                 .buttonStyle(.plain)
             }
@@ -96,11 +96,11 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.body)
-                    .foregroundStyle(isCurrent ? Theme.red : Theme.ink)
+                    .foregroundStyle(isCurrent ? Theme.red : Theme.fg)
                     .lineLimit(1)
                 Text(track.subtitle)
                     .font(.caption)
-                    .foregroundStyle(Theme.inkSoft)
+                    .foregroundStyle(Theme.fgSoft)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -122,10 +122,10 @@ struct MiniPlayerView: View {
             HStack(spacing: 12) {
                 ArtworkView(track: t, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(t.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(t.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.ink.opacity(0.12))
+                            Capsule().fill(Theme.fg.opacity(0.12))
                             Capsule().fill(Theme.red).frame(width: geo.size.width * progress)
                         }
                     }
@@ -134,12 +134,12 @@ struct MiniPlayerView: View {
                 Spacer(minLength: 0)
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title3).foregroundStyle(Theme.ink)
+                        .font(.title3).foregroundStyle(Theme.fg)
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
                 Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.body).foregroundStyle(Theme.ink)
+                    Image(systemName: "forward.fill").font(.body).foregroundStyle(Theme.fg)
                         .frame(width: 34, height: 40)
                 }
                 .buttonStyle(.plain)

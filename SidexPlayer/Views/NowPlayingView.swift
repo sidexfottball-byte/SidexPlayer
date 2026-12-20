@@ -8,6 +8,9 @@ struct NowPlayingView: View {
     @State private var showAddToPlaylist = false
     @State private var showEQ = UserDefaults.standard.bool(forKey: "eq")
     @State private var showText = UserDefaults.standard.bool(forKey: "showtext")
+    @State private var dragOffset: CGFloat = 0
+    @AppStorage("playerStyle") private var playerStyle = "vinyl"
+    @AppStorage("visualizer") private var visualizerOn = true
 
     private let rates: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private let paperText = Theme.paper
@@ -53,10 +56,18 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             } else {
                 Spacer(minLength: 0)
-                ArtworkView(track: player.current, size: 280, image: player.artworkImage)
-                    .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                    .scaleEffect(player.isPlaying ? 1 : 0.88)
-                    .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.isPlaying)
+                if playerStyle == "vinyl" {
+                    VinylView(track: player.current, image: player.artworkImage, isPlaying: player.isPlaying, size: 280)
+                } else {
+                    ArtworkView(track: player.current, size: 280, image: player.artworkImage)
+                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
+                        .scaleEffect(player.isPlaying ? 1 : 0.88)
+                        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.isPlaying)
+                }
+                if visualizerOn {
+                    VisualizerView(isPlaying: player.isPlaying, color: player.artworkColor ?? Theme.red)
+                        .padding(.top, 4)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -64,6 +75,22 @@ struct NowPlayingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { background }
+        .offset(y: dragOffset)
+        .gesture(
+            DragGesture(minimumDistance: 15)
+                .onChanged { g in
+                    let dy = g.translation.height
+                    if dy > 0, abs(dy) > abs(g.translation.width) { dragOffset = dy }
+                }
+                .onEnded { g in
+                    if g.translation.height > 140 || g.predictedEndTranslation.height > 400 {
+                        dismiss()
+                    } else {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { dragOffset = 0 }
+                    }
+                }
+        )
+        .clearPresentationBackground()
         .environment(\.colorScheme, .dark)
         .task(id: showText ? player.current?.id : nil) {
             if showText { await lyrics.load(for: player.current) }
@@ -198,6 +225,11 @@ struct NowPlayingView: View {
     private var moreMenu: some View {
         Menu {
             Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
+            Picker("Вид плеера", selection: $playerStyle) {
+                Label("Пластинка", systemImage: "record.circle").tag("vinyl")
+                Label("Обложка", systemImage: "square").tag("cover")
+            }
+            Toggle(isOn: $visualizerOn) { Label("Волны под музыку", systemImage: "waveform") }
             Menu {
                 ForEach([0.0, 3, 5, 8, 12], id: \.self) { sec in
                     Button {
@@ -270,6 +302,17 @@ struct NowPlayingView: View {
     private func rateText(_ r: Float) -> String {
         let s = r == r.rounded() ? String(format: "%.0f", r) : String(format: "%g", r)
         return s.replacingOccurrences(of: ".", with: ",") + "×"
+    }
+}
+
+extension View {
+    /// Lets the app show through while the full-screen player is dragged down.
+    @ViewBuilder func clearPresentationBackground() -> some View {
+        if #available(iOS 16.4, *) {
+            self.presentationBackground(.clear)
+        } else {
+            self
+        }
     }
 }
 

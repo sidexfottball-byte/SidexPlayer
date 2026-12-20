@@ -35,7 +35,7 @@ struct NowPlayingWidgetView: View {
     var body: some View {
         if family == .systemSmall {
             VStack(alignment: .leading, spacing: 6) {
-                SDMark(size: 38)
+                SDMark(size: 38, ink: Theme.ink)
                 Spacer(minLength: 0)
                 info
                 controls(spacing: 0)

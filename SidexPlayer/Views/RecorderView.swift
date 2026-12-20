@@ -8,6 +8,10 @@ struct RecorderView: View {
     @State private var savedID: UUID?
     @State private var showName = false
     @State private var nameText = ""
+    @State private var deleteTrack: Track?
+    @State private var renameID: UUID?
+    @State private var showRename = false
+    @State private var renameText = ""
 
     private var recentVoices: [Track] {
         Array(library.sortedTracks(sort: .date, ascending: false, filter: .voice, search: "").prefix(20))
@@ -21,7 +25,7 @@ struct RecorderView: View {
                 VStack(spacing: 22) {
                     Text(formatTime(recorder.elapsed))
                         .font(.system(size: 60, weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(recorder.isRecording ? Theme.ink : Theme.inkSoft)
+                        .foregroundStyle(recorder.isRecording ? Theme.fg : Theme.fgSoft)
 
                     LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
                         .frame(height: 60)
@@ -29,7 +33,7 @@ struct RecorderView: View {
                     HStack(spacing: 34) {
                         if recorder.isRecording {
                             Button { recorder.cancel() } label: {
-                                Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
                                     .frame(width: 56, height: 56)
                                     .glassCircle()
                             }
@@ -48,7 +52,7 @@ struct RecorderView: View {
                         if recorder.isRecording {
                             Button { recorder.togglePause() } label: {
                                 Image(systemName: recorder.isPaused ? "record.circle" : "pause.fill")
-                                    .font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                    .font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
                                     .frame(width: 56, height: 56)
                                     .glassCircle()
                             }
@@ -57,7 +61,7 @@ struct RecorderView: View {
                     .buttonStyle(.plain)
 
                     Text(recorder.isRecording ? (recorder.isPaused ? "Пауза" : "Идёт запись…") : "Нажми, чтобы записать голосовое")
-                        .font(.footnote).foregroundStyle(Theme.inkSoft)
+                        .font(.footnote).foregroundStyle(Theme.fgSoft)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28)
@@ -67,7 +71,7 @@ struct RecorderView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
 
                 if !recentVoices.isEmpty {
-                    Text("Голосовые").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Голосовые").font(.headline).foregroundStyle(Theme.fg)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 0, trailing: 20))
@@ -75,6 +79,19 @@ struct RecorderView: View {
                         TrackRow(track: t)
                             .glassRow()
                             .onTapGesture { player.toggle(t, in: recentVoices) }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) { deleteTrack = t } label: {
+                                    Label("Удалить", systemImage: "trash")
+                                }
+                                Button {
+                                    renameID = t.id
+                                    renameText = t.title
+                                    showRename = true
+                                } label: {
+                                    Label("Имя", systemImage: "pencil")
+                                }
+                                .tint(Theme.ink)
+                            }
                     }
                 }
             }
@@ -89,6 +106,19 @@ struct RecorderView: View {
             }
             .textPrompt("Название записи", isPresented: $showName, text: $nameText, actionTitle: "Сохранить") { name in
                 guard let id = savedID else { return }
+                library.rename(id, to: name)
+                if let t = library.track(id) { player.trackRenamed(t) }
+            }
+            .confirmationDialog("Удалить голосовое?", isPresented: Binding(
+                get: { deleteTrack != nil }, set: { if !$0 { deleteTrack = nil } }
+            ), titleVisibility: .visible, presenting: deleteTrack) { t in
+                Button("Удалить «\(t.title)»", role: .destructive) {
+                    player.trackDeleted(t.id)
+                    library.delete(t.id)
+                }
+            }
+            .textPrompt("Переименовать", isPresented: $showRename, text: $renameText) { name in
+                guard let id = renameID else { return }
                 library.rename(id, to: name)
                 if let t = library.track(id) { player.trackRenamed(t) }
             }
@@ -119,7 +149,7 @@ struct LevelMeter: View {
         HStack(alignment: .center, spacing: 3) {
             ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                 Capsule()
-                    .fill(active ? Theme.red : Theme.ink.opacity(0.2))
+                    .fill(active ? Theme.red : Theme.fg.opacity(0.2))
                     .frame(width: 4, height: max(4, CGFloat(level) * 60))
             }
         }

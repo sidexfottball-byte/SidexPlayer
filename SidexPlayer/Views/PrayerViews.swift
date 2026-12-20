@@ -16,22 +16,22 @@ struct PrayerCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let city = prayer.city {
                         if let n = prayer.next {
-                            Text("\(n.name) в \(n.clock)").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("\(n.name) в \(n.clock)").font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
                             TimelineView(.periodic(from: .now, by: 30)) { ctx in
                                 Text("через \(countdown(to: n.date, now: ctx.date)) · \(city.name)")
-                                    .font(.caption).foregroundStyle(Theme.inkSoft)
+                                    .font(.caption).foregroundStyle(Theme.fgSoft)
                             }
                         } else {
-                            Text("Время намаза").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(prayer.loading ? "Загружаю…" : city.name).font(.caption).foregroundStyle(Theme.inkSoft)
+                            Text("Время намаза").font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                            Text(prayer.loading ? "Загружаю…" : city.name).font(.caption).foregroundStyle(Theme.fgSoft)
                         }
                     } else {
-                        Text("Время намаза").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text("Выбери свой город").font(.caption).foregroundStyle(Theme.inkSoft)
+                        Text("Время намаза").font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text("Выбери свой город").font(.caption).foregroundStyle(Theme.fgSoft)
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Theme.inkSoft)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.fgSoft)
             }
         }
         .buttonStyle(.plain)
@@ -61,9 +61,9 @@ struct PrayerSheet: View {
                     HStack {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(Theme.red)
                         Text(prayer.city == nil ? "Выбрать город" : "Сменить город")
-                            .fontWeight(.semibold).foregroundStyle(Theme.ink)
+                            .fontWeight(.semibold).foregroundStyle(Theme.fg)
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(Theme.inkSoft)
+                        Image(systemName: "chevron.right").foregroundStyle(Theme.fgSoft)
                     }
                 }
                 .buttonStyle(.plain)
@@ -72,8 +72,8 @@ struct PrayerSheet: View {
                 if prayer.city != nil {
                     Toggle(isOn: $prayer.notificationsOn) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Напоминания").fontWeight(.semibold).foregroundStyle(Theme.ink)
-                            Text("Уведомление в начале каждого намаза").font(.caption).foregroundStyle(Theme.inkSoft)
+                            Text("Напоминания").fontWeight(.semibold).foregroundStyle(Theme.fg)
+                            Text("Уведомление в начале каждого намаза").font(.caption).foregroundStyle(Theme.fgSoft)
                         }
                     }
                     .tint(Theme.red)
@@ -84,17 +84,17 @@ struct PrayerSheet: View {
                 ForEach(prayer.today) { p in
                     HStack {
                         Text(p.name).font(.body.weight(.semibold))
-                            .foregroundStyle(p.id == next?.id && Calendar.current.isDateInToday(p.date) ? Theme.red : Theme.ink)
+                            .foregroundStyle(p.id == next?.id && Calendar.current.isDateInToday(p.date) ? Theme.red : Theme.fg)
                         Spacer()
                         Text(p.clock).font(.title3.weight(.bold).monospacedDigit())
-                            .foregroundStyle(p.key == "Sunrise" ? Theme.inkSoft : Theme.ink)
+                            .foregroundStyle(p.key == "Sunrise" ? Theme.fgSoft : Theme.fg)
                     }
                     .glassRow()
                 }
 
                 if !prayer.today.isEmpty {
                     Text("Время по городу, источник: Aladhan. Метод расчёта выбирается по стране.")
-                        .font(.caption2).foregroundStyle(Theme.inkSoft)
+                        .font(.caption2).foregroundStyle(Theme.fgSoft)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
             }
@@ -110,7 +110,7 @@ struct PrayerSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }.foregroundStyle(Theme.ink)
+                    Button("Закрыть") { dismiss() }.foregroundStyle(Theme.fg)
                 }
             }
             .sheet(isPresented: $showCities) { CityPicker() }
@@ -149,7 +149,7 @@ struct CityPicker: View {
                                     dismiss()
                                 } label: {
                                     HStack {
-                                        Text(c.name).foregroundStyle(Theme.ink)
+                                        Text(c.name).foregroundStyle(Theme.fg)
                                         Spacer()
                                         if c.id == prayer.city?.id { Image(systemName: "checkmark").foregroundStyle(Theme.red) }
                                     }

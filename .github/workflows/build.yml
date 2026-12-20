@@ -113,6 +113,9 @@ jobs:
           shot 8_eq -tab 0 -nowplaying YES -eq YES
           shot 9_cover_ab -tab 0 -nowplaying YES -demoArt YES -demoLoop YES
           shot 10_prayer -tab 2 -prayer YES
+          shot 11_dark_library -tab 0 -appTheme dark
+          shot 12_dark_playlists -tab 1 -appTheme dark
+          shot 13_dark_record -tab 4 -appTheme dark
           xcrun simctl terminate "$UDID" com.sidex.player || true
           xcrun simctl launch "$UDID" com.sidex.player
           sleep 5

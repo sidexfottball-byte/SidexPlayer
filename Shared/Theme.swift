@@ -6,12 +6,26 @@ enum Theme {
     static let ink = Color(red: 0.085, green: 0.075, blue: 0.07)
     static let red = Color(red: 0.74, green: 0.21, blue: 0.16)
     static let inkSoft = Color(red: 0.085, green: 0.075, blue: 0.07).opacity(0.55)
+
+    // Colours that follow the light / dark theme.
+    private static func dynamic(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+    static let bg = dynamic(UIColor(red: 0.925, green: 0.875, blue: 0.785, alpha: 1),
+                            UIColor(red: 0.10, green: 0.09, blue: 0.085, alpha: 1))
+    static let bgDeep = dynamic(UIColor(red: 0.835, green: 0.755, blue: 0.635, alpha: 1),
+                                UIColor(red: 0.05, green: 0.045, blue: 0.04, alpha: 1))
+    static let fg = dynamic(UIColor(red: 0.085, green: 0.075, blue: 0.07, alpha: 1),
+                            UIColor(red: 0.925, green: 0.875, blue: 0.785, alpha: 1))
+    static let fgSoft = dynamic(UIColor(red: 0.085, green: 0.075, blue: 0.07, alpha: 0.55),
+                                UIColor(red: 0.925, green: 0.875, blue: 0.785, alpha: 0.55))
+    static let glow = dynamic(UIColor(white: 1, alpha: 0.55), UIColor(white: 1, alpha: 0.05))
 }
 
 /// The SD brush mark with its red diamond.
 struct SDMark: View {
     var size: CGFloat
-    var ink: Color = Theme.ink
+    var ink: Color = Theme.fg
     var diamond: Bool = true
 
     var body: some View {
@@ -50,9 +64,9 @@ struct ScreenHeader: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.fg)
             if let subtitle {
-                Text(subtitle).font(.subheadline).foregroundStyle(Theme.inkSoft)
+                Text(subtitle).font(.subheadline).foregroundStyle(Theme.fgSoft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,18 +80,18 @@ struct ScreenHeader: View {
 struct AppBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.paper, Theme.paperDeep], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Theme.bg, Theme.bgDeep], startPoint: .top, endPoint: .bottom)
             Circle()
                 .fill(Theme.red.opacity(0.22))
                 .frame(width: 320, height: 320)
                 .blur(radius: 90)
                 .offset(x: 140, y: -260)
             Circle()
-                .fill(Color.white.opacity(0.55))
+                .fill(Theme.glow)
                 .frame(width: 360, height: 360)
                 .blur(radius: 100)
                 .offset(x: -150, y: 120)
-            SDMark(size: 420, ink: Theme.ink.opacity(0.05), diamond: false)
+            SDMark(size: 420, ink: Theme.fg.opacity(0.05), diamond: false)
                 .opacity(0.9)
                 .offset(x: 90, y: 160)
                 .rotationEffect(.degrees(-8))

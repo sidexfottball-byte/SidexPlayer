@@ -2,15 +2,15 @@ import Foundation
 import AVFoundation
 import MediaToolbox
 
-/// Lock-free storage read by the audio thread: 5 gains, enabled flag, generation.
+/// Lock-free storage shared with the audio thread: 5 gains, enabled flag, generation, output level.
 final class EQShared {
     static let shared = EQShared()
     static let bandCount = 5
     let storage: UnsafeMutablePointer<Float>
 
     private init() {
-        storage = UnsafeMutablePointer<Float>.allocate(capacity: 7)
-        storage.initialize(repeating: 0, count: 7)
+        storage = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+        storage.initialize(repeating: 0, count: 8)
     }
 
     func set(gains: [Float], enabled: Bool) {
@@ -141,8 +141,10 @@ final class EQTapContext {
 
     func process(_ abl: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         updateIfNeeded()
-        guard active, isFloat, frames > 0 else { return }
+        guard isFloat, frames > 0 else { return }
         let list = UnsafeMutableAudioBufferListPointer(abl)
+        defer { measureLevel(list, frames: frames) }
+        guard active else { return }
         if nonInterleaved {
             for (ch, buf) in list.enumerated() where ch < 8 {
                 guard let d = buf.mData?.assumingMemoryBound(to: Float.self) else { continue }
@@ -155,6 +157,23 @@ final class EQTapContext {
                 for ch in 0..<min(n, 8) { filter(d + ch, stride: n, count: frames, channel: ch) }
             }
         }
+    }
+
+    /// Rough loudness for the visualiser (0…1).
+    private func measureLevel(_ list: UnsafeMutableAudioBufferListPointer, frames: Int) {
+        guard let buf = list.first, let d = buf.mData?.assumingMemoryBound(to: Float.self) else { return }
+        let stride = nonInterleaved ? 1 : max(1, Int(buf.mNumberChannels))
+        var sum: Float = 0
+        var n = 0
+        var i = 0
+        while i < frames {
+            let v = d[i * stride]
+            sum += v * v
+            n += 1
+            i += 4
+        }
+        let rms = n > 0 ? (sum / Float(n)).squareRoot() : 0
+        EQShared.shared.storage[7] = min(1, rms * 3)
     }
 
     private func filter(_ p: UnsafeMutablePointer<Float>, stride: Int, count: Int, channel: Int) {

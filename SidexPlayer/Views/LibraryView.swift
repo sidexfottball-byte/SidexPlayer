@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var search = ""
     @State private var showImporter = false
     @State private var importFolder = false
+    @State private var showSettings = false
 
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -109,7 +110,7 @@ struct LibraryView: View {
                     VStack(spacing: 14) {
                         SDMark(size: 110)
                         Text("Нажми «+», чтобы добавить музыку из Файлов, или запиши голосовое.")
-                            .font(.subheadline).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
+                            .font(.subheadline).foregroundStyle(Theme.fgSoft).multilineTextAlignment(.center)
                         Button { showImporter = true } label: {
                             Text("Добавить музыку").fontWeight(.semibold).foregroundStyle(.white)
                                 .padding(.horizontal, 22).padding(.vertical, 12)
@@ -126,14 +127,17 @@ struct LibraryView: View {
             }
             .searchable(text: $search, prompt: "Поиск")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItemGroup(placement: .navigationBarLeading) {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape").foregroundStyle(Theme.fg)
+                    }
                     Menu {
                         Picker("Сортировка", selection: $sortRaw) {
                             ForEach(SortOption.allCases) { Text($0.title).tag($0.rawValue) }
                         }
                         Toggle("По возрастанию", isOn: $ascending)
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down").foregroundStyle(Theme.ink)
+                        Image(systemName: "arrow.up.arrow.down").foregroundStyle(Theme.fg)
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -144,7 +148,7 @@ struct LibraryView: View {
                         Button { importFolder = true; showImporter = true } label: {
                             Label("Целая папка", systemImage: "folder.badge.plus")
                         }
-                    } label: { Image(systemName: "plus").foregroundStyle(Theme.ink) }
+                    } label: { Image(systemName: "plus").foregroundStyle(Theme.fg) }
                 }
             }
             .fileImporter(isPresented: $showImporter,
@@ -164,6 +168,7 @@ struct LibraryView: View {
                 if let t = library.track(id) { player.trackRenamed(t) }
             }
             .sheet(item: $playlistTrack) { t in AddToPlaylistSheet(trackIDs: [t.id]) }
+            .sheet(isPresented: $showSettings) { SettingsView() }
             .confirmationDialog("Удалить трек?", isPresented: deleteBinding, titleVisibility: .visible, presenting: deleteTrack) { t in
                 Button("Удалить «\(t.title)»", role: .destructive) {
                     player.trackDeleted(t.id)
