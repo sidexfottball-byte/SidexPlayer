@@ -469,7 +469,7 @@ private enum WilyDisplayReason: String {
       };
       const rest = () => {
         clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = false;
-        releaseSpeed(); stalled = false; current?.pause(); notice('sleep');
+        cancelResume(); resetPiP(); releaseSpeed(); stalled = false; current?.pause(); notice('sleep');
       };
       const recover = () => {
         const v = current;
@@ -502,7 +502,24 @@ private enum WilyDisplayReason: String {
           rest();
         }
       }, true);
-      let pipAttempt = null;
+      let pipAttempt = null, wasPlaying = false, pausedAt = 0, lastInput = 0;
+      let resumeUntil = 0, sourceAtPlay = '';
+      const cancelResume = () => { wasPlaying = false; pausedAt = 0; resumeUntil = 0; };
+      for (const kind of ['pointerdown','touchstart','keydown','click']) {
+        document.addEventListener(kind, e => {
+          if (e.isTrusted === false && kind === 'click') return;
+          lastInput = Date.now(); resumeUntil = 0;
+          if (current?.paused) cancelResume();
+        }, {capture:true, passive:true});
+      }
+      const recentAutoPause = v => wasPlaying && v.currentSrc === sourceAtPlay &&
+        (pausedAt ? Date.now()-pausedAt < 850 : document.hidden && Date.now()-lastInput > 750);
+      const resumeInPiP = v => {
+        if (v !== current || !v.paused || !inPiP(v) || !v.isConnected || v.ended ||
+            v.currentSrc !== sourceAtPlay || Date.now() >= resumeUntil) return;
+        cancelResume();
+        v.play().then(()=>notice('pipResumed'),()=>notice('pipResumeDenied'));
+      };
       const inPiP = v => !!v && (v.webkitPresentationMode === 'picture-in-picture' ||
                                 document.pictureInPictureElement === v);
       const resetPiP = () => {
@@ -511,7 +528,12 @@ private enum WilyDisplayReason: String {
       };
       const confirmPiP = v => {
         if (v !== current || !inPiP(v)) return false;
-        resetPiP(); notice('pipOpen'); return true;
+        const pending = pipAttempt;
+        resetPiP();
+        if (pending?.automatic && wasPlaying && Date.now() < pending.expires) {
+          resumeUntil = Math.min(pending.expires,Date.now()+450);
+        }
+        notice('pipOpen'); resumeInPiP(v); return true;
       };
       const enterPiP = automatic => {
         const v = current;
@@ -520,15 +542,16 @@ private enum WilyDisplayReason: String {
         }
         if (confirmPiP(v)) return true;
         if (automatic && pipAttempt) return false;
-        if (automatic && (v.paused || v.muted || v.readyState < 2 ||
+        const autoPause = automatic && v.paused && recentAutoPause(v);
+        if (automatic && ((v.paused && !autoPause) || v.muted || v.readyState < 2 ||
             v.webkitDisplayingFullscreen || v.webkitPresentationMode === 'fullscreen' ||
             v.webkitCurrentPlaybackTargetIsWireless || v.remote?.state === 'connected')) {
           notice(v.paused ? 'pipPaused' : 'pipNotReady'); return false;
         }
         resetPiP();
-        const attempt = {timer:0};
+        const attempt = {timer:0,automatic,expires:Date.now()+2200};
         pipAttempt = attempt;
-        notice('pipRequest');
+        notice(autoPause ? 'pipRecover' : 'pipRequest');
         const fail = err => {
           if (pipAttempt !== attempt || confirmPiP(v)) return;
           resetPiP();
@@ -536,7 +559,7 @@ private enum WilyDisplayReason: String {
         };
         const standard = () => {
           if (pipAttempt !== attempt || confirmPiP(v)) return false;
-          if (!v.requestPictureInPicture || (automatic && v.paused)) { fail(); return false; }
+          if (!v.requestPictureInPicture || (automatic && v.paused && !recentAutoPause(v))) { fail(); return false; }
           try {
             attempt.timer = setTimeout(fail,1500);
             v.requestPictureInPicture().then(()=>confirmPiP(v),fail);
@@ -555,11 +578,11 @@ private enum WilyDisplayReason: String {
       document.addEventListener('enterpictureinpicture',e=>confirmPiP(e.target),true);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) enterPiP(true);
-        else resetPiP();
+        else { resumeUntil = 0; resetPiP(); }
       }, true);
       window.sidexTransport = (action, n = 0) => {
         if (action === 'deactivate' || action === 'background') return enterPiP(true);
-        if (action === 'foreground') { resetPiP(); return true; }
+        if (action === 'foreground') { resumeUntil = 0; resetPiP(); return true; }
         if (action === 'normal') { releaseSpeed(); return true; }
         if (action === 'timer') {
           clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = n === -1;
@@ -585,7 +608,7 @@ private enum WilyDisplayReason: String {
         if (!session) return;
         const actions = {
           enterpictureinpicture:()=>enterPiP(true),
-          play:()=>current?.play().catch(()=>{}), pause:()=>current?.pause(),
+          play:()=>current?.play().catch(()=>{}), pause:()=>{ cancelResume(); current?.pause(); },
           seekbackward:()=>seek(-10), seekforward:()=>seek(10),
           seekto:info=>{ if (current && Number.isFinite(info.seekTime)) seek(info.seekTime-current.currentTime); }
         };
@@ -597,7 +620,7 @@ private enum WilyDisplayReason: String {
         releaseSpeed(); stalled = false; stallVideo = null; clearTimeout(retryJob);
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
-        resetPiP(); current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
+        cancelResume(); resetPiP(); current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
@@ -606,6 +629,7 @@ private enum WilyDisplayReason: String {
             (Number.isFinite(video.duration) && video.duration < 180))) return;
         const changed = current !== video;
         if (changed) {
+          cancelResume();
           if ('autoPictureInPicture' in video) video.autoPictureInPicture = true;
           resetPiP(); releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
         current = video; clearTimeout(checkTimer); checkTimer = null;
@@ -634,13 +658,22 @@ private enum WilyDisplayReason: String {
         document.addEventListener(type, e => {
           const v = e.target;
           if (type === 'webkitbeginfullscreen' || !v.paused) start(v);
+          if (type === 'playing' && current === v && !v.paused) {
+            wasPlaying = true; sourceAtPlay = v.currentSrc; pausedAt = 0; lastInput = 0;
+          }
           if (type === 'webkitbeginfullscreen') { updateInlineLayout(); scheduleSize(); }
         },true);
       }
       for (const type of ['ended','emptied','pause','webkitendfullscreen','webkitpresentationmodechanged']) {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
-          if (type === 'pause') { releaseSpeed(); stalled = false; clearTimeout(retryJob); }
+          if (type === 'ended' || type === 'emptied') { cancelResume(); resetPiP(); }
+          if (type === 'pause') {
+            if (Date.now()-lastInput < 750 || current.ended) cancelResume();
+            else if (wasPlaying && !pausedAt) pausedAt = Date.now();
+            releaseSpeed(); stalled = false; clearTimeout(retryJob);
+            if (inPiP(current) && document.hidden) resumeInPiP(current);
+          }
           if (type === 'webkitpresentationmodechanged') {
             updateInlineLayout();
             if (!confirmPiP(current) && current.webkitPresentationMode === 'inline') resetPiP();
@@ -1097,6 +1130,9 @@ private extension Notification.Name {
             case "pipOpen": pipStatus = "Открытие подтверждено"
             case "pipDisabled": pipStatus = "Для видео отключён мини-плеер"
             case "pipMissing": pipStatus = "Нет активного видео"
+            case "pipRecover": pipStatus = "Пауза при сворачивании, запрошен мини-плеер"
+            case "pipResumed": pipStatus = "Окно открыто, воспроизведение продолжено"
+            case "pipResumeDenied": pipStatus = "Окно открыто, нажми воспроизведение"
             case "pipPaused": pipStatus = "Видео уже на паузе"
             case "pipNotReady": pipStatus = "Видео не готово или используется другой экран"
             case "pipDenied": pipStatus = "WebKit отклонил запрос"

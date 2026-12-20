@@ -224,3 +224,27 @@ early.video.requestPictureInPicture=()=>{throw {name:'NotAllowedError'}};
 transport26('deactivate');
 assert.equal(results.at(-1),'pipDenied');
 console.log('PASS PiP early request, silent WebKit fallback, confirmed transition and denial');
+function pauseRace(mode) {
+    const f=fixture(), v=f.video, send=f.window.sidexTransport;
+    let requests=0, resumes=0;
+    Object.assign(v,{currentSrc:'fixture',readyState:4,webkitSupportsPresentationMode:()=>true,
+        webkitSetPresentationMode(){requests++},
+        pause(){this.paused=true},play(){resumes++;this.paused=false;return Promise.resolve()}});
+    f.fire('playing');
+    if(mode==='touch') f.fire('touchstart');
+    if(mode==='sleep') send('pause');
+    if(mode==='pending') send('deactivate');
+    v.paused=true;
+    f.fire('pause');
+    if(mode==='replace') v.currentSrc='next';
+    f.document.hidden=true; f.fire('visibilitychange');send('background');
+    assert.equal(resumes,0);
+    if(['touch','sleep','replace'].includes(mode)) {assert.equal(requests,0,mode);return}
+    assert.equal(requests,1);
+    if(mode==='changedDuringRequest') v.currentSrc='next';
+    v.webkitPresentationMode='picture-in-picture';f.fire('webkitpresentationmodechanged');
+    f.fire('enterpictureinpicture');
+    assert.equal(resumes,mode==='changedDuringRequest'?0:1,mode);
+}
+for (const mode of ['pauseFirst','pending','touch','sleep','replace','changedDuringRequest']) pauseRace(mode);
+console.log('PASS PiP pause race: both orders, no audio before window, manual pause, sleep and source changes');
