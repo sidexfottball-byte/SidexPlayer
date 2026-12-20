@@ -70,12 +70,12 @@ import Foundation
         precondition(FilmService.plex.page("https://watch.plex.tv/movie/damaged-2024?catalog=1") != nil)
         precondition(WatchCatalog.query("аватар") == "Avatar")
         let chart = """
-        {"feed":{"entry":[{"im:name":{"label":"Dune"}, "id":{"label":"https://itunes.apple.com/nl/movie/dune/id1585877256?uo=2"}, "im:releaseDate":{"label":"2021-09-15T00:00:00-07:00"}}]}}
+        {"feed":{"entry":[{"im:name":{"label":"Dune: Part Two"}, "id":{"label":"https://tv.apple.com/nl/movie/dune-part-two/umc.cmc.363aycnv6vy9qgekvew6fveb9"}, "im:releaseDate":{"label":"2024-02-28T00:00:00-08:00"}}]}}
         """
         let cards = try WatchCatalog.appleChart(Data(chart.utf8))
         precondition(cards.count == 1 && cards.first?.page?.service == .apple)
-        let exactDune = pages.first { $0.year == 2021 && $0.matches("Дюна") }!
-        precondition(WatchCatalog.enrich(exactDune,with:cards).providers.count >= 1)
+        guard let exactDune = pages.first(where: { $0.id == "zona-dyuna-chast-vtoraya" }) else { preconditionFailure("Missing Dune: Part Two") }
+        precondition(WatchCatalog.enrich(exactDune,with:cards).providers.map(\.service) == [.zona,.apple])
         let fake = """
         {"results":[{"trackId":1,"kind":"feature-movie","trackName":"Avatar","trackViewUrl":"https://itunes.apple.com/search?term=avatar","previewUrl":"https://example.org/trailer.mp4"}]}
         """
