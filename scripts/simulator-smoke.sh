@@ -12,3 +12,21 @@ sleep 5
 xcrun simctl io "$udid" screenshot "$dest/catalog.png"
 test -s "$dest/catalog.png"
 xcrun simctl terminate "$udid" studio.sidex.player
+
+# Supply the external catalog only to the simulator, after the clean launch.
+data="$(xcrun simctl get_app_container "$udid" studio.sidex.player data)"
+result="$data/Documents/playback.txt"
+rm -f "$result"
+SIMCTL_CHILD_SIDEX_TEST_FEED="$(cat Tests/detour.json)" xcrun simctl launch "$udid" studio.sidex.player
+for attempt in {1..150}; do
+    if test -s "$result"; then
+        cat "$result"
+        xcrun simctl io "$udid" screenshot "$dest/playback.png"
+        xcrun simctl terminate "$udid" studio.sidex.player
+        grep -q '^PASS ' "$result"
+        exit $?
+    fi
+    sleep 1
+done
+echo "No playback report within 150 seconds" >&2
+exit 1

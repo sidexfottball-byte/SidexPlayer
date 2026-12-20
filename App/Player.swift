@@ -348,6 +348,58 @@ struct ScreeningView: View {
              try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
          }
          .onChange(of:phase) { p in if p != .active { screening.checkpoint() } }
+#if DEBUG && targetEnvironment(simulator)
+         .task {
+             if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] != nil {
+                 await screening.checkPlayback()
+             }
+         }
+#endif
     }
 }
 
+
+#if DEBUG && targetEnvironment(simulator)
+extension Screening {
+    func checkPlayback() async {
+        let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            .appendingPathComponent("playback.txt")
+        var samples = [String]()
+        func record(_ status: String) {
+            let text = ([status] + samples + reasons).joined(separator:" ") + "\n"
+            try? text.write(to:report,atomically:true,encoding:.utf8)
+        }
+        for stage in 0...2 {
+            if stage == 1 {
+                guard await player.seek(to:CMTime(seconds:2029,preferredTimescale:600),
+                                        toleranceBefore:.zero,toleranceAfter:.zero) else {
+                    record("FAIL seek"); return
+                }
+            }
+            if stage == 2 { selectSource(1) }
+            let target = stage == 0 ? 0.0 : 2029.0
+            let height = stage == 2 ? 240 : 480
+            var anchor: Double?
+            var passed = false
+            for _ in 0..<180 {
+                try? await Task.sleep(nanoseconds:250_000_000)
+                if Task.isCancelled { return }
+                if failure != nil { break }
+                let now = player.currentTime().seconds
+                guard let current = player.currentItem, abs(current.duration.seconds - 4058) < 2,
+                      current.presentationSize.height == CGFloat(height),
+                      player.timeControlStatus == .playing, !waiting,
+                      now >= target - 1, now < target + 20 else { continue }
+                if let first = anchor, now - first >= 1.5 {
+                    samples.append("\(height)p \(first)->\(now)")
+                    passed = true
+                    break
+                }
+                if anchor == nil { anchor = now }
+            }
+            if !passed { record("FAIL stage \(stage) \(loadingText)"); return }
+        }
+        record("PASS")
+    }
+}
+#endif

@@ -2,7 +2,7 @@ name: SidexPlayer · unsigned iPhone
 on:
   workflow_dispatch:
   push:
-    branches: ['astra/sidex-player-mvp']
+    branches: ['astra/sidex-player-mvp', 'astra/6-3-handoff']
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SidexPlayer-simulator-catalog
-          path: build/Simulator/catalog.png
+          path: build/Simulator/*.png
           if-no-files-found: error
           retention-days: 7

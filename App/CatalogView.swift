@@ -82,6 +82,16 @@ struct CatalogView: View {
         .fullScreenCover(item:$playback) { request in
             ScreeningView(film:request.film,resume:request.time,prefer4K:false).environmentObject(library)
         }
+#if DEBUG && targetEnvironment(simulator)
+        .task {
+            guard let raw = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"],
+                  let url = URL(string:"https://test.invalid/feed.json"),
+                  let shelf = try? CatalogImport.shelf(from:Data(raw.utf8),at:url,name:"CI"),
+                  let first = shelf.films.first else { return }
+            library.refresh(shelf)
+            start(first)
+        }
+#endif
     }
 
     private func start(_ f: Film) {

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "movies": [{
+    "id": "detour-1945", "title": "Объезд", "original": "Detour",
+    "year": 1945, "minutes": 68, "genre": "Нуар", "country": "US",
+    "sourcePage": "https://archive.org/details/Detour",
+    "sources": [
+      "https://archive.org/download/Detour/Detour.mp4",
+      "https://archive.org/download/Detour/Detour_512kb.mp4"
+    ]
+  }]
+}
