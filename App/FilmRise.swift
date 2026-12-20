@@ -27,8 +27,8 @@ private struct FilmRiseScreen: View {
                 Text("FilmRise Movies / YouTube").font(.caption.bold()).foregroundStyle(.mint)
                 Tube(videoID: videoID) { msg in failure = msg }.id(revision)
                    .frame(maxWidth:.infinity).frame(height:250)
-                if let failure {
-                    Text(failure).font(.callout).foregroundStyle(.secondary)
+                if let message = failure {
+                    Text(message).font(.callout).foregroundStyle(.secondary)
                     Button("Загрузить ещё раз") { failure = nil; revision += 1 }
                 } else { Text("Нажми ▶ внутри плеера. Доступность определяет YouTube.").font(.footnote).foregroundStyle(.secondary) }
             }.padding()
