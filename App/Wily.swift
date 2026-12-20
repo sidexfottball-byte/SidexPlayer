@@ -804,6 +804,21 @@ private enum WilyDisplayReason: String {
     }
 #if DEBUG && targetEnvironment(simulator)
     private func recordRotationFixture(_ active: Bool, scene: UIWindowScene) async {
+        if active, let window = web.window {
+            tools.hidePiPButton()
+            _ = try? await web.evaluateJavaScript("""
+              (()=>{const event = new Event('touchstart',{bubbles:true});
+                Object.defineProperty(event,'touches',{value:[{}]});
+                document.querySelector('video').dispatchEvent(event);
+              })()
+              """)
+            try? await Task.sleep(nanoseconds:500_000_000)
+            let shot = UIGraphicsImageRenderer(bounds:window.bounds).image { _ in
+                window.drawHierarchy(in:window.bounds,afterScreenUpdates:true)
+            }
+            let folder = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            try? shot.pngData()?.write(to:folder.appendingPathComponent("pip-touch.png"))
+        }
         let orientationOK = active ? scene.interfaceOrientation.isLandscape : scene.interfaceOrientation.isPortrait
         let dir = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
         let html = "(function(){ var m=document.querySelector('meta[name=viewport]'); return [innerWidth,innerHeight,m && m.content]; })()"

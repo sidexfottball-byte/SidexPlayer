@@ -26,6 +26,9 @@ SIMCTL_CHILD_SIDEX_ROTATION_VIDEO="$(python3 -c 'import json; print(json.load(op
 for n in {1..65}; do
     if test -s "$data/Documents/landscape.txt"; then
         xcrun simctl io "$udid" screenshot "$dest/landscape.png"
+        if test -s "$data/Documents/pip-touch.png"; then
+            cp "$data/Documents/pip-touch.png" "$dest/pip-touch.png"
+        fi
         printf 'captured\n' > "$data/Documents/finish-landscape.txt"
         break
     fi
