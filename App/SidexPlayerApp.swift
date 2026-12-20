@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SidexPlayerApp: App {
+    @UIApplicationDelegateAdaptor(CinemaOrientation.self) private var orientation
     @StateObject private var library = Library()
     var body: some Scene {
         WindowGroup {
@@ -39,7 +40,7 @@ struct SidexPlayerApp: App {
         fetching = true
         defer { fetching = false }
         do {
-            let shelf = try await ExternalNetwork.loadCatalog(Self.feed,name:"SIDEX Кино")
+            let shelf = try await ExternalNetwork.loadCatalog(Self.feed,name:"SIDEX Cinema")
             try Task.checkCancellation()
             refresh(shelf)
             catalogFailed = false

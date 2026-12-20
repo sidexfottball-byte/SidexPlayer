@@ -10,16 +10,19 @@ assert sum('episode' in row for row in titles)>=12
 assert {p.name for p in (app/'Resources').iterdir()}=={'catalog.json'}
 assert not any(p.suffix.lower() in {'.mp4','.mov','.m4v','.webm','.m3u8','.avi','.mkv','.srt','.jpg','.jpeg','.ogg','.mp3','.aac','.wav'}
                for p in app.rglob('*') if p.is_file())
-assert not list((app/'Media.xcassets').glob('*.imageset'))
+assert {p.name for p in (app/'Media.xcassets').glob('*.imageset')} == {'CinemaMark.imageset'}
+icon=(app/'Media.xcassets/AppIcon.appiconset/Icon.png').read_bytes()
+assert icon[16:24]==bytes.fromhex('0000040000000400') and icon[25]==2
+assert (app/'Media.xcassets/CinemaMark.imageset/Mark.png').is_file()
 source=(root/'SidexPlayer.xcodeproj/project.pbxproj').read_text()
 defs=set(re.findall(r'^([0-9A-F]{24})=\{',source,re.M))
 assert set(re.findall(r'(?<![0-9A-F])[0-9A-F]{24}(?![0-9A-F])',source))==defs
 assert all(str(p.relative_to(root)) in source for p in app.glob('*.swift'))
 info=plistlib.loads((app/'Info.plist').read_bytes())
-assert info['CFBundlePackageType']=='APPL'
+assert info['CFBundlePackageType']=='APPL' and info['CFBundleDisplayName']=='SIDEX Cinema'
 assert 'NSAllowsArbitraryLoads' not in info.get('NSAppTransportSecurity',{})
 assert 'PRODUCT_BUNDLE_IDENTIFIER=studio.sidex.player;' in source
-assert 'CURRENT_PROJECT_VERSION=13;MARKETING_VERSION=0.6.1;' in source
+assert 'CURRENT_PROJECT_VERSION=14;MARKETING_VERSION=0.7.0;' in source
 assert 'example-catalog' not in source
 scheme=ET.parse(root/'SidexPlayer.xcodeproj/xcshareddata/xcschemes/SidexPlayer.xcscheme')
 assert all(n.attrib['BlueprintIdentifier'] in defs for n in scheme.iter('BuildableReference'))
@@ -37,4 +40,4 @@ assert 'CatalogImport.userShelves(savedShelves)' in state
 assert 'store.set(updated,forKey:Self.shelvesKey)' in state
 assert 'removeObject' not in state
 assert not re.search(r'https://[^" ]+\.(?:mp4|m3u8)', '\n'.join(p.read_text() for p in app.glob('*.swift')),re.I)
-print('0.6.1 build 13: bundled catalog, stream links and migration verified.')
+print('0.7.0 build 14: bundled catalog, stream links and migration verified.')

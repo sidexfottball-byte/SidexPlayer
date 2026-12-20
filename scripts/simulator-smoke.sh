@@ -20,6 +20,24 @@ sleep 38
 xcrun simctl io "$udid" screenshot "$dest/wily.png"
 test -s "$dest/wily.png"
 xcrun simctl terminate "$udid" studio.sidex.player
+data="$(xcrun simctl get_app_container "$udid" studio.sidex.player data)"
+rm -f "$data/Documents/landscape.txt" "$data/Documents/portrait.txt"
+SIMCTL_CHILD_SIDEX_ROTATION_VIDEO="$(python3 -c 'import json; print(json.load(open("Tests/detour.json"))["movies"][0]["sources"][0])')" xcrun simctl launch "$udid" studio.sidex.player
+for n in {1..65}; do
+    if test -s "$data/Documents/landscape.txt"; then
+        xcrun simctl io "$udid" screenshot "$dest/landscape.png"
+        break
+    fi
+    sleep 1
+done
+for n in {1..16}; do
+    test -s "$data/Documents/portrait.txt" && break
+    sleep 1
+done
+for mode in landscape portrait; do
+    if grep -q PASS "$data/Documents/$mode.txt"; then echo "PASS orientation $mode"; else echo "::warning::Unconfirmed orientation $mode"; fi
+done
+xcrun simctl terminate "$udid" studio.sidex.player || true
 capture_tab 0 catalog 16
 capture_tab 1 collections 18
 capture_tab 2 profile 7

@@ -79,7 +79,7 @@ private struct Profile: View {
                     NavigationLink { ImportsView() } label: { Label("Мои источники",systemImage:"link") }
                 }
                 Section("Информация") {
-                    Label("SIDEX Кино",systemImage:"play.circle.fill").font(.title2.bold())
+                    Label("SIDEX Cinema",systemImage:"play.circle.fill").font(.title2.bold())
                     Label("Internet Archive · Фильмы и сериалы",systemImage:"film")
                     Label("AniLiberty · Аниме",systemImage:"tv")
                     Text("В приложении хранятся карточки и история просмотра. Видео загружается с внешних серверов. Качество и озвучки зависят от источника. Запросы во вкладке поиска передаются AniLiberty.")

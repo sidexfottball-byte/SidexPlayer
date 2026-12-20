@@ -622,6 +622,7 @@ private struct NativeScreen: View {
             }
         }.background(Color.black)
          .onAppear {
+             CinemaOrientation.playback(true)
              screening.start(urls:choices,mirrors:film.playbackMirrors,voices:voices,preferredVoice:preferredVoice,heights:heights,preferredHeight:preferredHeight,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
@@ -631,6 +632,7 @@ private struct NativeScreen: View {
          }
          .task(id:screening.activeSource) { await readFormats() }
          .onDisappear {
+             CinemaOrientation.playback(false)
              screening.stop()
              try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
          }

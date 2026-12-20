@@ -95,7 +95,7 @@ enum Catalog {
     static let feed = URL(string:"https://raw.githubusercontent.com/sidexfottball-byte/SidexPlayer/astra/6-3-handoff/cinema.json")!
     static func read(_ data: Data) throws -> [Film] {
         if let first = data.first(where:{ $0 > 32 }), first == 123 {
-            return try CatalogImport.shelf(from:data,at:feed,name:"SIDEX Кино").films
+            return try CatalogImport.shelf(from:data,at:feed,name:"SIDEX Cinema").films
         }
         let rows = try JSONDecoder().decode([Film].self, from: data)
         guard Set(rows.map(\.id)).count == rows.count,
