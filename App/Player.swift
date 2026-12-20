@@ -297,22 +297,65 @@ struct ScreeningView: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var screening = Screening()
     private var choices: [URL] { film.playbackURLs(prefer4K:prefer4K) }
+    @State private var sizes: [Int:String] = [:]
+    @State private var limits: [CGSize] = []
+    @State private var limit = CGSize.zero
+
+    private func readFormats() async {
+        limits = []
+        limit = .zero
+        guard let index = screening.activeSource, choices.indices.contains(index) else { return }
+        if choices[index].pathExtension.lowercased() == "m3u8" {
+            let asset = AVURLAsset(url:choices[index])
+            guard let variants = try? await asset.load(.variants), !Task.isCancelled else { return }
+            for variant in variants {
+                if let size = variant.videoAttributes?.presentationSize, size.height > 0,
+                   size.width > 0, !limits.contains(size) { limits.append(size) }
+            }
+            limits.sort { $0.height > $1.height }
+        }
+        for i in choices.indices where choices[i].pathExtension.lowercased() == "mp4" && sizes[i] == nil {
+            if Task.isCancelled { return }
+            let asset = AVURLAsset(url:choices[i])
+            guard let tracks = try? await asset.loadTracks(withMediaType:.video),
+                  let track = tracks.first, let size = try? await track.load(.naturalSize),
+                  size.width > 0, size.height > 0, !Task.isCancelled else { continue }
+            sizes[i] = "\(Int(size.width))×\(Int(size.height))"
+        }
+    }
+
+    private func setLimit(_ size: CGSize) {
+        screening.player.currentItem?.preferredMaximumResolution = size
+        limit = size
+    }
     private var sourceMenu: some View {
         Menu {
+            if limits.count > 1 && screening.player.currentItem != nil {
+                Section("Предел качества HLS") {
+                    Button(limit == .zero ? "✓ Авто" : "Авто") { setLimit(.zero) }
+                    ForEach(limits.indices,id:\.self) { i in
+                        let size = limits[i]
+                        Button((limit == size ? "✓ " : "") + "До \(Int(size.width))×\(Int(size.height))") {
+                            setLimit(size)
+                        }
+                    }
+                }
+            }
             ForEach(choices.indices,id:\.self) { i in
                 Button { screening.selectSource(i) } label: {
-                    let label = film.imported ? "Источник \(i+1) · \(choices[i].pathExtension.uppercased())" : StreamRoute.label(for:choices[i],index:i)
+                    let label = "Источник \(i+1) · " + (sizes[i] ?? choices[i].pathExtension.uppercased())
                     if screening.activeSource == i { Label(label,systemImage:"checkmark") }
                     else { Text(label) }
                 }
             }
-        } label: { Label("Другой источник",systemImage:"arrow.left.arrow.right").font(.caption.bold()) }
+        } label: { Label("Качество",systemImage:"arrow.left.arrow.right").font(.caption.bold()) }
     }
     var body: some View {
         VStack(spacing:0) {
             HStack {
                 Text(film.title).font(.headline).lineLimit(1); Spacer()
-                if choices.count > 1 { sourceMenu }
+                if choices.count > 1 || limits.count > 1 { sourceMenu }
+                else if let size = sizes[0] { Text(size).font(.caption) }
                 Button { dismiss() } label: { Image(systemName:"xmark.circle.fill").font(.title2).foregroundStyle(.secondary) }
                     .accessibilityLabel("Закрыть плеер")
             }.padding()
@@ -343,6 +386,7 @@ struct ScreeningView: View {
              screening.start(urls:choices,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
+         .task(id:screening.activeSource) { await readFormats() }
          .onDisappear {
              screening.stop()
              try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
@@ -351,7 +395,7 @@ struct ScreeningView: View {
 #if DEBUG && targetEnvironment(simulator)
          .task {
              if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] != nil {
-                 await screening.checkPlayback()
+                 await screening.checkPlayback(episode:film.series != nil)
              }
          }
 #endif
@@ -361,7 +405,9 @@ struct ScreeningView: View {
 
 #if DEBUG && targetEnvironment(simulator)
 extension Screening {
-    func checkPlayback() async {
+    func checkPlayback(episode: Bool) async {
+        let midpoint = episode ? 742.0 : 2029.0
+        let duration = episode ? 1486.0 : 4058.0
         let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
             .appendingPathComponent("playback.txt")
         var samples = [String]()
@@ -369,15 +415,15 @@ extension Screening {
             let text = ([status] + samples + reasons).joined(separator:" ") + "\n"
             try? text.write(to:report,atomically:true,encoding:.utf8)
         }
-        for stage in 0...2 {
+        for stage in 0...(episode ? 1 : 2) {
             if stage == 1 {
-                guard await player.seek(to:CMTime(seconds:2029,preferredTimescale:600),
+                guard await player.seek(to:CMTime(seconds:midpoint,preferredTimescale:600),
                                         toleranceBefore:.zero,toleranceAfter:.zero) else {
                     record("FAIL seek"); return
                 }
             }
             if stage == 2 { selectSource(1) }
-            let target = stage == 0 ? 0.0 : 2029.0
+            let target = stage == 0 ? 0.0 : midpoint
             let height = stage == 2 ? 240 : 480
             var anchor: Double?
             var passed = false
@@ -386,7 +432,7 @@ extension Screening {
                 if Task.isCancelled { return }
                 if failure != nil { break }
                 let now = player.currentTime().seconds
-                guard let current = player.currentItem, abs(current.duration.seconds - 4058) < 2,
+                guard let current = player.currentItem, abs(current.duration.seconds - duration) < 2,
                       current.presentationSize.height == CGFloat(height),
                       player.timeControlStatus == .playing, !waiting,
                       now >= target - 1, now < target + 20 else { continue }

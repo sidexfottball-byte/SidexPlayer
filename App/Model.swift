@@ -7,6 +7,13 @@ struct Film: Identifiable, Codable, Hashable {
     let poster: String?
     let ultraHD: String?
     var runtimeSeconds: Int? = nil
+    var series: String? = nil
+    var season: Int? = nil
+    var episode: Int? = nil
+    var displayTitle: String {
+        guard let series, let season, let episode else { return title }
+        return "\(series) · С\(season) Э\(episode) · \(title)"
+    }
     var nativeHeight: Int? = nil
     func playbackURLs(prefer4K: Bool) -> [URL] {
         guard prefer4K, let raw = ultraHD, let url = URL(string:raw), url.scheme == "https", url.host != nil else { return urls }
@@ -15,7 +22,7 @@ struct Film: Identifiable, Codable, Hashable {
     var urls: [URL] { sources.compactMap(URL.init(string:)).filter { $0.scheme == "https" && $0.host != nil } }
     func matches(_ text: String) -> Bool {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return q.isEmpty || [title, original, genre, country, String(year)].joined(separator: " ").localizedCaseInsensitiveContains(q)
+        return q.isEmpty || [displayTitle, original, genre, country, String(year)].joined(separator: " ").localizedCaseInsensitiveContains(q)
     }
 }
 
@@ -139,6 +146,8 @@ enum CatalogImport {
     private struct Entry: Decodable {
         let id, title, country: String
         let original, genre, description, credit, sourcePage, licensePage: String?
+        let series: String?
+        let season, episode: Int?
         let year, minutes: Int?
         let sources: [String]
     }
@@ -176,13 +185,20 @@ enum CatalogImport {
                   let country = country(for:f.country), (1...6).contains(f.sources.count) else { throw ImportProblem.invalidCatalog }
             let urls = f.sources.compactMap(DirectSource.parse).map(\.absoluteString)
             guard urls.count == f.sources.count, Set(urls).count == urls.count else { throw ImportProblem.invalidCatalog }
+            let series = f.series?.trimmingCharacters(in:.whitespacesAndNewlines)
+            if series != nil || f.season != nil || f.episode != nil {
+                guard (1...140).contains(series?.count ?? 0),
+                      (1...999).contains(f.season ?? 0), (1...9999).contains(f.episode ?? 0)
+                else { throw ImportProblem.invalidCatalog }
+            }
             return Film(id:"feed:" + Data(url.absoluteString.utf8).base64EncodedString() + ":" + f.id,
                         title:title, original:String((f.original ?? title).prefix(140)), genre:String((f.genre ?? "Внешний источник").prefix(60)),
                         country:country, blurb:String((f.description ?? "").prefix(1200)), credit:String((f.credit ?? "Внешний источник").prefix(400)),
                         sourcePage: SiteAddress.https(f.sourcePage ?? "")?.absoluteString ?? "",
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
-                        minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:nil, ultraHD:nil)
+                        minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:nil, ultraHD:nil,
+                        series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
         return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)

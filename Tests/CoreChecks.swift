@@ -18,6 +18,17 @@ import Foundation
         precondition(StreamRoute.order(count:3,startingAt:1) == [1,0,2])
         precondition(WatchMark.at(35,duration:100)?.time == 35)
         precondition(WatchMark.at(99,duration:100) == nil)
+        let feedURL = URL(string:"https://test.invalid/feed.json")!
+        let bytes = try Data(contentsOf:URL(fileURLWithPath:"Tests/robin.json"))
+        let show = try CatalogImport.shelf(from:bytes,at:feedURL,name:"TV")
+        let first = show.films[0]
+        precondition(first.matches("Робин") && first.season == 1 && first.episode == 1)
+        precondition(first.urls.count == 1 && first.genre == "Приключения")
+        let oldData = try JSONEncoder().encode(film)
+        let oldFilm = try JSONDecoder().decode(Film.self,from:oldData)
+        precondition(oldFilm.series == nil && oldFilm == film)
+        let invalid = String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"\"season\": 1",with:"\"season\": 0")
+        precondition((try? CatalogImport.shelf(from:Data(invalid.utf8),at:feedURL,name:"TV")) == nil)
         print("OK: empty bundled catalog, remove app-owned example only, preserve manual import and progress model")
     }
 }

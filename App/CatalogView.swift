@@ -29,6 +29,7 @@ private struct CatalogPlayback: Identifiable {
 
 struct CatalogView: View {
     @EnvironmentObject private var library: Library
+    @State private var genre = ""
     @State private var query = ""
     @State private var playback: CatalogPlayback?
 
@@ -49,9 +50,20 @@ struct CatalogView: View {
                             }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
                         }.padding(.vertical,24)
                     } else {
-                        let results = library.films.filter { $0.matches(query) }
+                        let genres = Set(library.films.map(\.genre)).sorted()
+                        let filter = genres.contains(genre) ? genre : ""
+                        Menu {
+                            Button("Все жанры") { genre = "" }
+                            ForEach(genres,id:\.self) { value in
+                                Button(value) { genre = value }
+                            }
+                        } label: {
+                            Label(filter.isEmpty ? "Все жанры" : filter,systemImage:"line.3.horizontal.decrease.circle")
+                        }
+                        let results = library.films.filter { $0.matches(query) && (filter.isEmpty || $0.genre == filter) }
+                        let movies = results.filter { $0.series == nil }
                         if query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
-                           let featured = results.first(where: { $0.isFeature }) { feature(featured) }
+                           let featured = movies.first(where: { $0.isFeature }) { feature(featured) }
                         if query.isEmpty {
                             let watching = results.filter { library.progress[$0.id] != nil }.sorted {
                                 (library.progress[$0.id]?.updated ?? .distantPast) > (library.progress[$1.id]?.updated ?? .distantPast)
@@ -64,9 +76,10 @@ struct CatalogView: View {
                         if results.isEmpty {
                             Text("Ничего не найдено. Попробуй оригинальное название или жанр.").foregroundStyle(.secondary)
                         }
-                        group("Полнометражные",films:results.filter(\.isFeature))
-                        group("Короткометражки",films:results.filter(\.isShort))
-                        group("Другие добавленные фильмы",films:results.filter { $0.length == nil })
+                        seriesGroups(results)
+                        group("Полнометражные",films:movies.filter(\.isFeature))
+                        group("Короткометражки",films:movies.filter(\.isShort))
+                        group("Другие добавленные фильмы",films:movies.filter { $0.length == nil })
                     }
                 }.padding(.horizontal,20).padding(.vertical,16)
             }.background(ink.ignoresSafeArea())
@@ -94,6 +107,23 @@ struct CatalogView: View {
 #endif
     }
 
+    @ViewBuilder private func seriesGroups(_ films: [Film]) -> some View {
+        let shows = Set(films.compactMap(\.series)).sorted()
+        ForEach(shows,id:\.self) { show in
+            let episodes = films.filter { $0.series == show }
+            DisclosureGroup(show) {
+                ForEach(Set(episodes.compactMap(\.season)).sorted(),id:\.self) { number in
+                    let season = episodes.filter { $0.season == number }
+                    DisclosureGroup("Сезон \(number)") {
+                        ForEach(season.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { film in
+                            row(film,resume:library.progress[film.id] != nil)
+                        }
+                    }.padding(.vertical,6)
+                }
+            }.font(.headline)
+        }
+    }
+
     private func start(_ f: Film) {
         playback = CatalogPlayback(film:f,time:library.progress[f.id]?.time ?? 0)
     }
@@ -106,7 +136,7 @@ struct CatalogView: View {
                     LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.center,endPoint:.bottom)
                     VStack(alignment:.leading,spacing:4) {
                         Text("В ФОКУСЕ").font(.caption2.bold()).tracking(2).foregroundStyle(mint)
-                        Text(f.title).font(.title2.bold())
+                        Text(f.displayTitle).font(.title2.bold())
                         Text(f.metadata).font(.caption)
                     }.padding(16)
                 }.clipShape(RoundedRectangle(cornerRadius:20)).frame(height:205)
@@ -134,7 +164,7 @@ struct CatalogView: View {
                 HStack(spacing:10) {
                     Art(film:f).frame(width:68,height:56).clipShape(RoundedRectangle(cornerRadius:9))
                     VStack(alignment:.leading,spacing:5) {
-                        Text(f.title).font(.headline).multilineTextAlignment(.leading).lineLimit(2)
+                        Text(f.displayTitle).font(.headline).multilineTextAlignment(.leading).lineLimit(2)
                         if resume, let m = library.progress[f.id] {
                             ProgressView(value:m.fraction).tint(mint)
                             Text("С \(WatchMark.stamp(m.time))").font(.caption).foregroundStyle(.secondary)
@@ -165,7 +195,7 @@ private struct Detail: View {
             VStack(alignment:.leading,spacing:19) {
                 Art(film:film).frame(height:220).clipShape(RoundedRectangle(cornerRadius:18))
                 Text(film.original.uppercased()).font(.caption2.monospaced().bold()).tracking(2).foregroundStyle(mint)
-                Text(film.title).font(.largeTitle.bold())
+                Text(film.displayTitle).font(.largeTitle.bold())
                 Text(film.detailMetadata).font(.subheadline).foregroundStyle(.secondary)
                 if let height = film.nativeHeight {
                     Text("Основной файл: \(height)p").font(.caption).foregroundStyle(.secondary)
