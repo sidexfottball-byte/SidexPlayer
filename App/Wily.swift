@@ -250,6 +250,35 @@ private enum WilyDisplayReason: String {
       const directivesOf = text => text.split(/[,;]/).map(value => value.trim()).filter(Boolean);
       let inlineLandscape = false;
       const documentFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+      // Prefer Wily's own tab switch so the page keeps its state.
+      window.sidexHomeSwipe = () => {
+        if (reported || current || handoff || documentFullscreen() || document.pictureInPictureElement ||
+            document.hidden || document.querySelector('dialog[open],[role="dialog"][aria-modal="true"]')) return 'blocked';
+        const focus = document.activeElement;
+        if (focus?.isContentEditable || focus?.matches('input,textarea,select')) return 'blocked';
+        for (const v of document.querySelectorAll('video')) {
+          if (v.webkitDisplayingFullscreen || (v.currentSrc && !v.ended && !v.muted &&
+              v.getClientRects().length && (!v.paused || v.currentTime > 0))) return 'blocked';
+        }
+        const shown = el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.top < window.innerHeight && r.bottom > 0 &&
+                 r.left < window.innerWidth && r.right > 0 && getComputedStyle(el).visibility !== 'hidden';
+        };
+        const items = document.querySelectorAll('nav a,nav button,[role="navigation"] a,[role="tab"],[role="button"],a[href],button,flt-semantics');
+        for (const el of items) {
+          const name = (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '').trim().toLowerCase();
+          if (!['главная','на главную','главная страница','home'].includes(name) || !shown(el) || el.disabled) continue;
+          if (!el.closest('nav,[role="tablist"],[role="navigation"],footer') &&
+              el.getBoundingClientRect().top < window.innerHeight * 0.68) continue;
+          if (el.getAttribute('aria-selected')==='true' || el.getAttribute('aria-current')==='page') return 'already';
+          el.click(); return 'tab';
+        }
+        const path = ((location.pathname || '') + (location.hash || '')).toLowerCase();
+        if (['/catalog','/catalogue','/search','/profile','/favorites','/collections','/library'].some(s=>path.includes(s))) return 'root';
+        if (document.querySelector('flutter-view,flt-glass-pane') && !document.querySelector('input[type="password"]')) return 'canvas';
+        return 'back';
+      };
       const updateInlineLayout = () => {
         const active = Boolean(reported && current?.isConnected && inlineOrientation.matches &&
           !documentFullscreen() && !current.webkitDisplayingFullscreen &&
@@ -833,7 +862,7 @@ private enum WilyDisplayReason: String {
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.backgroundColor = .black
-        web.allowsBackForwardNavigationGestures = true
+        web.allowsBackForwardNavigationGestures = false
         let gesture = UILongPressGestureRecognizer(target:self,action:#selector(hold(_:)))
         gesture.numberOfTouchesRequired = 2
         gesture.minimumPressDuration = 0.8
@@ -988,7 +1017,24 @@ private enum WilyDisplayReason: String {
             : !maskOn && !web.inlineLandscapeLayout && abs(inset.bottom-web.safeAreaInsets.bottom) <= 2 &&
                 web.bounds.height > web.bounds.width && height > width
         let text = "\(orientationOK && layoutOK && viewportOK ? "PASS" : "FAIL") Wily inline landscape=\(active) mask=\(maskOn) web=\(width)×\(height) frame=\(web.bounds.size) windowInsets=\(windowInsets) adjusted=\(inset) autoMeta=\(viewportOK)"
-        try? text.write(to:dir.appendingPathComponent(active ? "landscape.txt" : "portrait.txt"),atomically:true,encoding:.utf8)
+        let navTest = """
+        (() => {
+          const nav = document.createElement('nav');
+          nav.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50000';
+          const home = document.createElement('button');
+          home.textContent = 'Главная';
+          nav.appendChild(home); document.body.appendChild(nav);
+          let clicks = 0;
+          home.onclick = () => clicks++;
+          const decision = window.sidexHomeSwipe();
+          nav.remove();
+          return decision + '-' + clicks;
+        })()
+        """
+        let nav = (try? await web.evaluateJavaScript(navTest)) as? String ?? "failed"
+        let navOK = nav == (active ? "blocked-0" : "tab-1")
+        let navReport = (navOK ? "PASS" : "FAIL") + " home swipe " + nav
+        try? (text + "\n" + navReport).write(to:dir.appendingPathComponent(active ? "landscape.txt" : "portrait.txt"),atomically:true,encoding:.utf8)
     }
 
     private func finishRotationFixtureAfterCapture() async {
@@ -1035,6 +1081,14 @@ private enum WilyDisplayReason: String {
         }
 #endif
         web.load(URLRequest(url:home,cachePolicy:.useProtocolCachePolicy,timeoutInterval:30))
+    }
+    func returnHome() {
+        guard !playing, !libraryVisible, allowed(web.url) else { return }
+        if let page = web.backForwardList.backList.last(where: { $0.url == home }) {
+            web.go(to:page)
+        } else {
+            web.load(URLRequest(url:home,cachePolicy:.useProtocolCachePolicy,timeoutInterval:30))
+        }
     }
     func reload() {
         setPlayback(false)
@@ -1132,6 +1186,55 @@ private extension Notification.Name {
     private let taps = UITapGestureRecognizer()
     private let feedback = UIImpactFeedbackGenerator(style:.light)
 
+    private let homeEdge = UIScreenEdgePanGestureRecognizer()
+    private let forwardEdge = UIScreenEdgePanGestureRecognizer()
+    @Published private(set) var edgeProgress: CGFloat = 0
+    private var changingTab = false
+
+    private var mayNavigate: Bool {
+        guard let client, !client.playing, !active, !menu, !locked, !client.libraryVisible,
+              !client.busy, client.issue == nil, !UIAccessibility.isVoiceOverRunning,
+              client.web.window?.windowScene?.interfaceOrientation.isPortrait == true,
+              client.web.fullscreenState == .notInFullscreen else { return false }
+        return true
+    }
+
+    private func edgeSwipe(_ edge:UIScreenEdgePanGestureRecognizer) {
+        guard let web = client?.web else { return }
+        let sign:CGFloat = edge === homeEdge ? 1 : -1
+        let delta = edge.translation(in:web)
+        let dx = delta.x * sign
+        if edge.state == .began || edge.state == .changed {
+            if edge === homeEdge { edgeProgress = min(1,max(0,dx/74)) }
+            return
+        }
+        withAnimation(.easeOut(duration:0.16)) { edgeProgress = 0 }
+        let speed = sign * edge.velocity(in:web).x
+        guard edge.state == .ended, mayNavigate, !changingTab,
+              dx > abs(delta.y)*1.35, speed > -120,
+              dx >= 74 || (dx >= 32 && speed > 550) else { return }
+        if edge === forwardEdge {
+            if web.canGoForward { web.goForward() }
+            return
+        }
+        changingTab = true
+        web.evaluateJavaScript("window.sidexHomeSwipe?.()") { [weak self,weak web] answer,_ in
+            guard let self, let web else { return }
+            self.changingTab = false
+            guard self.mayNavigate, let result = answer as? String else { return }
+            switch result {
+            case "tab": break
+            case "root": self.client?.returnHome()
+            case "canvas", "back":
+                if web.canGoBack { web.goBack() }
+                else if result == "canvas" { self.client?.returnHome() }
+                else { return }
+            default: return
+            }
+            self.pulse()
+        }
+    }
+
     func connect(_ client: WilyClient) {
         self.client = client
         volume.showsRouteButton = false
@@ -1144,7 +1247,12 @@ private extension Notification.Name {
         hold.minimumPressDuration = 0.42
         hold.allowableMovement = 14
         taps.numberOfTapsRequired = 2
-        for g in [pan,pinch,hold,taps] as [UIGestureRecognizer] {
+        homeEdge.edges = .left
+        forwardEdge.edges = .right
+        for edge in [homeEdge,forwardEdge] {
+            edge.maximumNumberOfTouches = 1
+        }
+        for g in [pan,pinch,hold,taps,homeEdge,forwardEdge] as [UIGestureRecognizer] {
             g.delegate = self
             g.cancelsTouchesInView = true
             g.delaysTouchesBegan = false
@@ -1152,6 +1260,8 @@ private extension Notification.Name {
             g.addTarget(self,action:#selector(handle(_:)))
             client.web.addGestureRecognizer(g)
         }
+        client.web.scrollView.panGestureRecognizer.require(toFail:homeEdge)
+        client.web.scrollView.panGestureRecognizer.require(toFail:forwardEdge)
     }
 
     private func send(_ action:String, _ value:Int = 0, success:String = "", icon:String = "") {
@@ -1163,6 +1273,12 @@ private extension Notification.Name {
         }
     }
     func gestureRecognizerShouldBegin(_ gestureRecognizer:UIGestureRecognizer) -> Bool {
+        if let edge = gestureRecognizer as? UIScreenEdgePanGestureRecognizer {
+            guard mayNavigate, !changingTab, let web = client?.web else { return false }
+            let v = edge.velocity(in:web)
+            let sign:CGFloat = edge === homeEdge ? 1 : -1
+            return (edge === homeEdge || web.canGoForward) && sign * v.x > abs(v.y)*1.3
+        }
         guard active, gestures, !menu, !locked, !UIAccessibility.isVoiceOverRunning,
               let web = client?.web, web.inlineLandscapeLayout, web.bounds.width > web.bounds.height else { return false }
         let p = gestureRecognizer.location(in:web)
@@ -1183,6 +1299,7 @@ private extension Notification.Name {
         if haptics { feedback.impactOccurred(intensity:0.65) }
     }
     @objc private func handle(_ gesture:UIGestureRecognizer) {
+        if let edge = gesture as? UIScreenEdgePanGestureRecognizer { edgeSwipe(edge); return }
         guard let web = client?.web else { return }
         let state = gesture.state
         if gesture === hold {
@@ -1306,6 +1423,9 @@ private extension Notification.Name {
     }
     func playback(_ playing:Bool) {
         active = playing
+        edgeProgress = 0
+        homeEdge.isEnabled = !playing
+        forwardEdge.isEnabled = !playing
         monitor?.cancel(); monitor = nil; previousPath = nil
         if !playing {
             finishSpeed(); restoreBrightness()
@@ -1347,6 +1467,14 @@ private struct CinemaOverlay: View {
     }
     var body: some View {
         ZStack {
+            if tools.edgeProgress > 0 && !tools.active {
+                Image(systemName:"chevron.left").font(.headline.weight(.bold)).foregroundStyle(.white)
+                    .frame(width:40,height:40).background(.ultraThinMaterial,in:Circle())
+                    .offset(x:reduced ? 8 : -36+tools.edgeProgress*52)
+                    .opacity(Double(tools.edgeProgress))
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
             if tools.pipButtonVisible && tools.active && !tools.locked && !tools.menu {
                 Button { tools.pip() } label: {
                     Image(systemName:"pip.enter")

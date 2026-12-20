@@ -22,7 +22,7 @@ info=plistlib.loads((app/'Info.plist').read_bytes())
 assert info['CFBundlePackageType']=='APPL' and info['CFBundleDisplayName']=='SIDEX Cinema'
 assert 'NSAllowsArbitraryLoads' not in info.get('NSAppTransportSecurity',{})
 assert 'PRODUCT_BUNDLE_IDENTIFIER=studio.sidex.player;' in source
-assert 'CURRENT_PROJECT_VERSION=33;MARKETING_VERSION=0.9.4;' in source
+assert 'CURRENT_PROJECT_VERSION=34;MARKETING_VERSION=0.9.5;' in source
 assert 'example-catalog' not in source
 scheme=ET.parse(root/'SidexPlayer.xcodeproj/xcshareddata/xcschemes/SidexPlayer.xcscheme')
 assert all(n.attrib['BlueprintIdentifier'] in defs for n in scheme.iter('BuildableReference'))
@@ -40,4 +40,4 @@ assert 'CatalogImport.userShelves(savedShelves)' in state
 assert 'store.set(updated,forKey:Self.shelvesKey)' in state
 assert 'removeObject' not in state
 assert not re.search(r'https://[^" ]+\.(?:mp4|m3u8)', '\n'.join(p.read_text() for p in app.glob('*.swift')),re.I)
-print('0.9.4 build 33: bundled catalog, stream links and migration verified.')
+print('0.9.5 build 34: bundled catalog, stream links and migration verified.')

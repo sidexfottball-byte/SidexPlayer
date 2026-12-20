@@ -291,3 +291,24 @@ async function checkMaster(){
     console.log("PASS HLS variant, separate audio, cross-origin, encryption and HTTP status");
 }
 checkMaster().catch(error=>{console.error(error);process.exitCode=1});
+const navigation=fixture(), doc=navigation.document;
+let homeClicks=0, selected=false;
+const homeTab={getAttribute:key=>key==='aria-selected' && selected?'true':null,
+    textContent:'Главная',closest:()=>true,disabled:false,
+    getBoundingClientRect:()=>({width:70,height:40,top:350,bottom:390,left:20,right:90}),
+    click:()=>homeClicks++};
+doc.querySelector=()=>null;
+doc.querySelectorAll=q=>q==='video'?[]:[homeTab];
+const swipe=navigation.window.sidexHomeSwipe;
+assert.equal(swipe(),'tab');assert.equal(homeClicks,1);
+selected=true;assert.equal(swipe(),'already');
+doc.activeElement={isContentEditable:true};assert.equal(swipe(),'blocked');doc.activeElement=null;
+doc.querySelectorAll=()=>[];assert.equal(swipe(),'back');
+doc.querySelector=q=>q.startsWith('flutter-view')?{}:null;assert.equal(swipe(),'canvas');
+doc.querySelector=()=>null;
+navigation.fire('playing');assert.equal(swipe(),'blocked');
+navigation.video.paused=true;navigation.fire('pause');assert.equal(swipe(),'blocked');
+assert.equal(homeClicks,1);
+assert.match(swift,/homeEdge.isEnabled = !playing/);
+assert.match(swift,/web.allowsBackForwardNavigationGestures = false/);
+console.log('PASS home swipe: direct tab, already home, forms, back, canvas, playing and paused');

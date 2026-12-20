@@ -44,6 +44,18 @@ enum Online {
     }
 }
 
+private extension View {
+    func swipeToHome(_ tab: Binding<Int>) -> some View {
+        simultaneousGesture(DragGesture(minimumDistance:16,coordinateSpace:.local).onEnded { drag in
+            let dx = drag.translation.width
+            guard drag.startLocation.x <= 22, dx > 32,
+                  dx > 1.5 * abs(drag.translation.height),
+                  dx >= 74 || drag.predictedEndTranslation.width > 165 else { return }
+            withAnimation(.easeOut(duration:0.2)) { tab.wrappedValue = 0 }
+        })
+    }
+}
+
 struct CinemaRoot: View {
 #if DEBUG && targetEnvironment(simulator)
     @State private var tab = Int(ProcessInfo.processInfo.environment["SIDEX_PREVIEW_TAB"] ?? "") ?? 0
@@ -53,14 +65,15 @@ struct CinemaRoot: View {
     var body: some View {
         TabView(selection:$tab) {
             CatalogView().tabItem { Label("Главная",systemImage:"house.fill") }.tag(0)
-            Discovery(search:false).tabItem { Label("Подборки",systemImage:"square.grid.2x2.fill") }.tag(1)
-            Profile().tabItem { Label("Профиль",systemImage:"person.crop.circle.fill") }.tag(2)
-            Discovery(search:true).tabItem { Label("Поиск",systemImage:"magnifyingglass") }.tag(3)
+            Discovery(search:false,tab:$tab).tabItem { Label("Подборки",systemImage:"square.grid.2x2.fill") }.tag(1)
+            Profile(tab:$tab).tabItem { Label("Профиль",systemImage:"person.crop.circle.fill") }.tag(2)
+            Discovery(search:true,tab:$tab).tabItem { Label("Поиск",systemImage:"magnifyingglass") }.tag(3)
         }.tint(.red)
     }
 }
 
 private struct Profile: View {
+    @Binding var tab: Int
     @EnvironmentObject private var library: Library
     @AppStorage("SidexPlayer.preferredHeight") private var quality = 0
     @AppStorage("SidexPlayer.preferredRussianStudio") private var voice = ""
@@ -90,13 +103,14 @@ private struct Profile: View {
                     Text("v\(info?["CFBundleShortVersionString"] as? String ?? "") · сборка \(info?["CFBundleVersion"] as? String ?? "") · iOS \(UIDevice.current.systemVersion)")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Color.clear)
-            }.navigationTitle("Профиль")
+            }.swipeToHome($tab).navigationTitle("Профиль")
         }
     }
 }
 
 private struct Discovery: View {
     let search: Bool
+    @Binding var tab: Int
     @EnvironmentObject private var library: Library
 #if DEBUG && targetEnvironment(simulator)
     @State private var text = ProcessInfo.processInfo.environment["SIDEX_PREVIEW_QUERY"] ?? ""
@@ -228,7 +242,7 @@ private struct Discovery: View {
             Group {
                 if search { bodyList.searchable(text:$text,prompt:"Название фильма или аниме") }
                 else { bodyList }
-            }.animation(.easeOut(duration:0.2),value:busy).navigationTitle(search ? "Поиск" : "Подборки")
+            }.swipeToHome($tab).animation(.easeOut(duration:0.2),value:busy).navigationTitle(search ? "Поиск" : "Подборки")
              .task(id:key) { await load() }
              .onDisappear { playJob?.cancel(); pending = nil }
         }
