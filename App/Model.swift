@@ -28,6 +28,10 @@ struct Film: Identifiable, Codable, Hashable {
 }
 
 enum StreamRoute {
+    static func startIndex(voices: [String], preferred: String) -> Int {
+        voices.firstIndex(of:preferred) ?? 0
+    }
+
     static func order(count: Int, startingAt first: Int) -> [Int] {
         guard count > 0, (0..<count).contains(first) else { return [] }
         return [first] + (0..<count).filter { $0 != first }
@@ -151,6 +155,7 @@ enum CatalogImport {
         let season, episode: Int?
         let year, minutes: Int?
         let sources: [String]
+        let russianVoices: [String]?
     }
 
     static let regions: [(code: String, name: String)] = Locale.isoRegionCodes.compactMap { code -> (String,String)? in
@@ -183,9 +188,15 @@ enum CatalogImport {
         let films = try doc.movies.map { f -> Film in
             let title = f.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard (1...120).contains(f.id.count), (1...140).contains(title.count),
-                  let country = country(for:f.country), (1...6).contains(f.sources.count) else { throw ImportProblem.invalidCatalog }
+                  let country = country(for:f.country), (1...(f.russianVoices == nil ? 6 : 36)).contains(f.sources.count) else { throw ImportProblem.invalidCatalog }
             let urls = f.sources.compactMap(DirectSource.parse).map(\.absoluteString)
             guard urls.count == f.sources.count, Set(urls).count == urls.count else { throw ImportProblem.invalidCatalog }
+            let studios = f.russianVoices?.map { $0.trimmingCharacters(in:.whitespacesAndNewlines) }
+            if let studios {
+                guard studios.count == urls.count, studios.allSatisfy({ (1...80).contains($0.count) }) else {
+                    throw ImportProblem.invalidCatalog
+                }
+            }
             let series = f.series?.trimmingCharacters(in:.whitespacesAndNewlines)
             if series != nil || f.season != nil || f.episode != nil {
                 guard (1...140).contains(series?.count ?? 0),
@@ -199,7 +210,7 @@ enum CatalogImport {
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
                         minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:nil, ultraHD:nil,
-                        series:series, season:f.season, episode:f.episode)
+                        voices:studios, series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
         return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)
@@ -223,74 +234,5 @@ extension Film {
     }
     var detailMetadata: String {
         [year > 0 ? String(year) : nil, country, timeLabel].compactMap { $0 }.joined(separator:"  ·  ")
-    }
-}
-
-enum ARDFilms {
-    static let endpoint = "https://mediathekviewweb.de/api/query"
-    static let key = "ard-feature-v1"
-    struct Response: Decodable {
-        struct Page: Decodable { let results: [Row] }
-        let result: Page
-    }
-    struct Row: Decodable {
-        let channel, title, description, url_website: String
-        let duration: Int
-        let url_video, url_video_low, url_video_hd: String?
-    }
-    struct Variant {
-        let title, voice, country: String
-        let year: Int
-        let row: Row
-        let links: [String]
-    }
-
-    static func parse(_ data: Data) throws -> [Film] {
-        let rows = try JSONDecoder().decode(Response.self,from:data).result.results
-        var groups = [String:[Variant]]()
-        var ids = [String]()
-        let now = Calendar.current.component(.year,from:Date())
-        let pattern = try NSRegularExpression(pattern:#"^Spielfilm\s+([\p{L} /,.-]{2,80}?)\s+(20[12]\d)\b"#)
-        for row in rows where row.channel == "ARD" && (4200...18000).contains(row.duration) {
-            let desc = row.description as NSString
-            guard let m = pattern.firstMatch(in:row.description,range:NSRange(location:0,length:desc.length)),
-                  let year = Int(desc.substring(with:m.range(at:2))), year <= now else { continue }
-            let country = desc.substring(with:m.range(at:1))
-            guard country.range(of:"Russland|Russisch|Usbek|Uzbek|Sowjet|UdSSR",options:[.regularExpression,.caseInsensitive]) == nil else { continue }
-            var name = row.title
-            if name.hasSuffix("(Gebärdensprache)") { continue }
-            var voice = "Немецкая"
-            for (suffix,label) in [(" (Originalversion)","Оригинал"),(" (Audiodeskription)","Тифлокомментарий"),(" (AD)","Тифлокомментарий")] where name.hasSuffix(suffix) {
-                name.removeLast(suffix.count)
-                voice = label
-                break
-            }
-            name = name.trimmingCharacters(in:.whitespacesAndNewlines)
-            let links = [row.url_video,row.url_video_hd,row.url_video_low].compactMap { raw -> String? in
-                guard let raw, let u = DirectSource.parse(raw), u.host == "ctv-videos.daserste.de",
-                      u.port == nil, u.pathExtension.lowercased() == "mp4" else { return nil }
-                return u.absoluteString
-            }
-            guard !links.isEmpty, !name.isEmpty else { continue }
-            let id = "feed:ard:\(year):\(name)"
-            if groups[id] == nil { ids.append(id) }
-            groups[id,default:[]].append(Variant(title:name,voice:voice,country:country,year:year,row:row,links:links))
-        }
-        return ids.compactMap { id -> Film? in
-            guard let group = groups[id], let main = group.first(where:{ $0.voice == "Немецкая" }) else { return nil }
-            var sources = [String](), voices = [String]()
-            for part in [main] + group where abs(part.row.duration - main.row.duration) <= 2 && !voices.contains(part.voice) {
-                for link in part.links where !sources.contains(link) {
-                    sources.append(link)
-                    voices.append(part.voice)
-                }
-            }
-            let row = main.row
-            return Film(id:id,title:main.title,original:main.title,genre:"Кино ARD",country:main.country,
-                        blurb:String(row.description.prefix(1200)),credit:"ARD · MediathekView",
-                        sourcePage:SiteAddress.https(row.url_website)?.absoluteString ?? "",licensePage:"",icon:"film",
-                        year:main.year,minutes:row.duration/60,sources:sources,poster:nil,ultraHD:nil,
-                        runtimeSeconds:row.duration,voices:voices)
-        }
     }
 }

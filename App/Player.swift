@@ -12,6 +12,7 @@ import UIKit
     @Published private(set) var loadingText = "Открываем плеер…"
     @Published private(set) var activeSource: Int?
 
+    @Published private(set) var readyID: Int?
     private var watch: NSKeyValueObservation?
     private var control: NSKeyValueObservation?
     private var clock: Any?
@@ -47,10 +48,10 @@ import UIKit
     private var readyForUser = false
     private var timeNow: Double { ProcessInfo.processInfo.systemUptime }
 
-    func start(urls: [URL], voices: [String], resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
+    func start(urls: [URL], voices: [String], preferredVoice: String, resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
         stop()
         sources = urls; self.voices = voices; position = StreamRoute.resumeTime(resume,duration:.nan)
-        preferredIndex = 0; order = route(0)
+        preferredIndex = StreamRoute.startIndex(voices:voices,preferred:preferredVoice); order = route(preferredIndex)
         finished = false; wantsPlay = true; onSave = save; onFinish = end; trace = []
         self.probeUnverified = probeUnverified
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
@@ -69,6 +70,7 @@ import UIKit
             activeSource = nil; waiting = false; failure = Self.offlineTitle; reasons = trace
             return
         }
+        readyID = nil
         activeSource = index; failure = nil; reasons = []; waiting = true
         let source = sources[index]
         currentHost = source.host ?? "Локальный тест"
@@ -194,6 +196,7 @@ import UIKit
 
     private func askToPlay() {
         guard !readyForUser else { return }
+        readyID = generation
         readyForUser = true
         let current = player.currentTime().seconds
         playAnchor = current.isFinite ? current : 0
@@ -307,6 +310,7 @@ struct ScreeningView: View {
     @State private var limits: [CGSize] = []
     @State private var limit = CGSize.zero
 
+    @AppStorage("SidexPlayer.preferredRussianStudio") private var preferredVoice = ""
     @State private var audioGroup: AVMediaSelectionGroup?
     @State private var chosen: AVMediaSelectionOption?
     private var voices: [String] {
@@ -325,6 +329,7 @@ struct ScreeningView: View {
     private func switchVoice(_ label: String) {
         let options = voices.indices.filter { voices[$0] == label }
         if let index = options.first(where:{ sizes[active] != nil && sizes[$0] == sizes[active] }) ?? options.first {
+            preferredVoice = label
             screening.selectSource(index)
         }
     }
@@ -335,6 +340,15 @@ struct ScreeningView: View {
               let group = try? await item.asset.loadMediaSelectionGroup(for:.audible),
               !Task.isCancelled, screening.player.currentItem === item else { return }
         audioGroup = group
+        let russian = group.options.filter { option in
+            let code = option.extendedLanguageTag ?? option.locale?.identifier ?? ""
+            return ["ru","rus"].contains(code.lowercased().split(whereSeparator:{ $0 == "-" || $0 == "_" }).first.map(String.init) ?? "")
+        }
+        let current = item.currentMediaSelection.selectedMediaOption(in:group)
+        if let match = russian.first(where:{ $0.displayName == preferredVoice }) ?? russian.first,
+           current != match {
+            item.select(match,in:group)
+        }
         chosen = item.currentMediaSelection.selectedMediaOption(in:group)
     }
     private var soundMenu: some View {
@@ -350,6 +364,7 @@ struct ScreeningView: View {
                     let option = group.options[i]
                     Button {
                         guard let item = screening.player.currentItem else { return }
+                        preferredVoice = option.displayName
                         item.select(option,in:group)
                         chosen = item.currentMediaSelection.selectedMediaOption(in:group)
                     } label: {
@@ -422,6 +437,7 @@ struct ScreeningView: View {
                 if qualityIndices.count > 1 || limits.count > 1 { sourceMenu }
                 else if let size = sizes[active] { Text(size).font(.caption) }
                 if languages.count > 1 || (audioGroup?.options.count ?? 0) > 1 { soundMenu }
+                else if !activeVoice.isEmpty { Text(activeVoice).font(.caption) }
                 else if let option = audioGroup?.options.first { Text(option.displayName).font(.caption) }
             }.padding(.bottom,8)
             ZStack {
@@ -448,11 +464,11 @@ struct ScreeningView: View {
             }
         }.background(Color.black)
          .onAppear {
-             screening.start(urls:choices,voices:voices,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
+             screening.start(urls:choices,voices:voices,preferredVoice:preferredVoice,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
-         .task(id:screening.waiting) {
-             if !screening.waiting { await readAudio() }
+         .task(id:screening.readyID) {
+             if screening.readyID != nil { await readAudio() }
              else { audioGroup = nil }
          }
          .task(id:screening.activeSource) { await readFormats() }
@@ -464,7 +480,7 @@ struct ScreeningView: View {
 #if DEBUG && targetEnvironment(simulator)
          .task {
              if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] != nil {
-                 await screening.checkPlayback(episode:film.series != nil, ard:film.voices != nil)
+                 await screening.checkPlayback(episode:film.series != nil)
              }
          }
 #endif
@@ -474,11 +490,7 @@ struct ScreeningView: View {
 
 #if DEBUG && targetEnvironment(simulator)
 extension Screening {
-    func checkPlayback(episode: Bool, ard: Bool) async {
-        if ard {
-            await checkARD()
-            return
-        }
+    func checkPlayback(episode: Bool) async {
         let midpoint = episode ? 742.0 : 2029.0
         let duration = episode ? 1486.0 : 4058.0
         let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
@@ -519,46 +531,6 @@ extension Screening {
             if !passed { record("FAIL stage \(stage) \(loadingText)"); return }
         }
         record("PASS")
-    }
-}
-#endif
-#if DEBUG && targetEnvironment(simulator)
-extension Screening {
-    func checkARD() async {
-        let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")
-        var notes = [String]()
-        func finish(_ state: String) {
-            let text = ([state] + notes + reasons).joined(separator:" ") + "\n"
-            try? text.write(to:report,atomically:true,encoding:.utf8)
-        }
-        guard let alternate = voices.firstIndex(of:"Оригинал"), alternate > 1 else { finish("FAIL no original"); return }
-        let low = alternate - 1
-        let expected = [0,low,voices.lastIndex(of:"Оригинал")!]
-        var previous = 0.0
-        var heights = [Int]()
-        for index in expected {
-            if index != 0 { selectSource(index) }
-            var passed = false
-            for _ in 0..<160 {
-                try? await Task.sleep(nanoseconds:250_000_000)
-                if Task.isCancelled { return }
-                if failure != nil { break }
-                let time = player.currentTime().seconds
-                guard let current = player.currentItem, current.duration.seconds >= 4195,
-                      player.timeControlStatus == .playing, activeSource == index, !waiting,
-                      let asset = current.asset as? AVURLAsset,
-                      asset.url.lastPathComponent == sources[index].lastPathComponent,
-                      time > previous + 2, time < previous + 12, current.presentationSize.height > 0 else { continue }
-                let height = Int(current.presentationSize.height)
-                notes.append("\(voices[index]) \(height)p \(time)s")
-                heights.append(height)
-                previous = time
-                passed = true
-                break
-            }
-            if !passed { finish("FAIL ARD index \(index)"); return }
-        }
-        finish(heights[0] != heights[1] && heights[1] == heights[2] ? "PASS ARD" : "FAIL resolution")
     }
 }
 #endif

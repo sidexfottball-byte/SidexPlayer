@@ -19,6 +19,14 @@ import Foundation
         precondition(WatchMark.at(35,duration:100)?.time == 35)
         precondition(WatchMark.at(99,duration:100) == nil)
         let feedURL = URL(string:"https://test.invalid/feed.json")!
+        let multi = #"{"version":1,"movies":[{"id":"test","title":"Test","country":"US","sources":["https://media.example.invalid/1.mp4","https://media.example.invalid/2.mp4","https://media.example.invalid/3.mp4"],"russianVoices":["Дубляж","Дубляж","Студия Б"]}]}"#
+        let grouped = try CatalogImport.shelf(from:Data(multi.utf8),at:feedURL,name:"RU")
+        let labels = grouped.films[0].voices ?? []
+        precondition(labels == ["Дубляж","Дубляж","Студия Б"])
+        precondition(StreamRoute.startIndex(voices:labels,preferred:"Студия Б") == 2)
+        precondition(StreamRoute.startIndex(voices:labels,preferred:"Нет") == 0)
+        let bad = multi.replacingOccurrences(of:",\"Студия Б\"",with:"")
+        precondition((try? CatalogImport.shelf(from:Data(bad.utf8),at:feedURL,name:"RU")) == nil)
         let bytes = try Data(contentsOf:URL(fileURLWithPath:"Tests/robin.json"))
         let show = try CatalogImport.shelf(from:bytes,at:feedURL,name:"TV")
         let first = show.films[0]

@@ -19,9 +19,7 @@ result="$data/Documents/playback.txt"
 check_playback() {
 local fixture="$1"
 rm -f "$result"
-local feed="ARD"
-if [[ "$fixture" != "ard" ]]; then feed="$(cat "Tests/$fixture.json")"; fi
-SIMCTL_CHILD_SIDEX_TEST_FEED="$feed" xcrun simctl launch "$udid" studio.sidex.player
+SIMCTL_CHILD_SIDEX_TEST_FEED="$(cat "Tests/$fixture.json")" xcrun simctl launch "$udid" studio.sidex.player
 for attempt in {1..150}; do
     if test -s "$result"; then
         cat "$result"
@@ -38,4 +36,3 @@ exit 1
 
 check_playback detour
 check_playback robin
-check_playback ard

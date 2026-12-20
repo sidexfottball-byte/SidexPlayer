@@ -75,7 +75,6 @@ struct ImportsView: View {
 
     var body: some View {
         List {
-            Section { ARDPicker() }
             Section {
                 Button { form = .film } label: { Label("Добавить фильм",systemImage:"play.rectangle") }
                 Button { form = .catalog } label: { Label("Подключить каталог",systemImage:"rectangle.stack.badge.plus") }
@@ -198,82 +197,6 @@ private struct ImportEditor: View {
                 dismiss()
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
-            }
-        }
-    }
-}
-
-extension ARDFilms {
-    static func fetch() async throws -> [Film] {
-        var request = URLRequest(url:URL(string:endpoint)!,timeoutInterval:25)
-        request.httpMethod = "POST"
-        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        request.httpBody = Data(#"{"queries":[{"fields":["description"],"query":"Spielfilm"}],"sortBy":"timestamp","sortOrder":"desc","future":false,"offset":0,"size":500,"duration_min":4200}"#.utf8)
-        let (data,response) = try await URLSession.shared.data(for:request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 4_000_000 else { throw ImportProblem.offline }
-        let films = try parse(data)
-        guard !films.isEmpty else { throw ImportProblem.invalidCatalog }
-        return films
-    }
-
-    static func available(_ films: [Film]) async throws -> [Film] {
-        var valid = Set<String>()
-        for i in stride(from:0,to:films.count,by:4) {
-            try Task.checkCancellation()
-            await withTaskGroup(of:String?.self) { tasks in
-                for film in films[i..<min(i+4,films.count)] {
-                    tasks.addTask {
-                        guard let url = film.urls.first, let origin = try? await ExternalNetwork.resolveVideo(url),
-                              origin.supportsRanges else { return nil }
-                        return film.id
-                    }
-                }
-                for await id in tasks { if let id { valid.insert(id) } }
-            }
-        }
-        try Task.checkCancellation()
-        return films.filter { valid.contains($0.id) }
-    }
-}
-
-struct ARDPicker: View {
-    @EnvironmentObject private var library: Library
-    @State private var waiting = false
-    @State private var status = ""
-    @State private var pending = [Film]()
-    @State private var job: Task<Void,Never>?
-    private var current: ImportedShelf? { library.shelves.first { $0.id == ARDFilms.key } }
-    var body: some View {
-        VStack(alignment:.leading,spacing:8) {
-            Button { load() } label: {
-                Label(current == nil ? "Подключить кино ARD" : "Загрузить ещё фильмы ARD",systemImage:"film.stack")
-            }.buttonStyle(.borderedProminent).disabled(waiting)
-            Text("От 2010 года · немецкая озвучка, иногда оригинал. Доступ зависит от региона.").font(.caption).foregroundStyle(.secondary)
-            if waiting { ProgressView("Проверяем доступность…") }
-            if !status.isEmpty { Text(status).font(.footnote) }
-        }.onDisappear { job?.cancel(); waiting = false }
-    }
-    private func load() {
-        waiting = true
-        status = ""
-        job = Task {
-            defer { waiting = false }
-            do {
-                if pending.isEmpty {
-                    let all = try await ARDFilms.fetch()
-                    let seen = Set(current?.films.map(\.id) ?? [])
-                    pending = all.filter { !seen.contains($0.id) }
-                }
-                guard !pending.isEmpty else { status = "Все найденные фильмы уже добавлены."; return }
-                let batch = Array(pending.prefix(24))
-                let good = try await ARDFilms.available(batch)
-                pending.removeFirst(batch.count)
-                if !good.isEmpty {
-                    library.refresh(ImportedShelf(id:ARDFilms.key,name:"Кино ARD",feed:"",films:(current?.films ?? []) + good))
-                }
-                status = "Добавлено \(good.count) из \(batch.count). Недоступные фильмы пропущены."
-            } catch {
-                if !Task.isCancelled { status = "Каталог ARD не загрузился. \(error.localizedDescription)" }
             }
         }
     }
