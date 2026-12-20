@@ -194,6 +194,17 @@ final class Player: ObservableObject {
         updateNowPlaying()
     }
 
+    /// Screenshot mode: show a track as playing without loading audio.
+    func loadDemo(_ tracks: [Track]) {
+        guard let first = tracks.first else { return }
+        originalQueue = tracks
+        queue = tracks
+        index = 0
+        duration = first.duration
+        currentTime = first.duration * 0.38
+        isPlaying = true
+    }
+
     // MARK: - Library sync
 
     func trackRenamed(_ t: Track) {
@@ -216,6 +227,7 @@ final class Player: ObservableObject {
     // MARK: - Callbacks
 
     private func tick(_ seconds: Double) {
+        guard player.currentItem != nil else { return }
         if !isScrubbing, seconds.isFinite { currentTime = seconds }
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - duration) > 0.5 {
             duration = d

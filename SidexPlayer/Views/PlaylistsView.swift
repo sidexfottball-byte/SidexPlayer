@@ -8,35 +8,45 @@ struct PlaylistsView: View {
     var body: some View {
         NavigationStack {
             List {
+                ScreenHeader(title: "Плейлисты")
                 ForEach(library.playlists) { p in
                     NavigationLink(value: p.id) {
                         HStack(spacing: 12) {
                             ArtworkView(track: library.tracks(in: p).first, size: 50)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.body.weight(.medium))
-                                Text(countText(p.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
+                                Text(p.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(countText(p.trackIDs.count)).font(.caption).foregroundStyle(Theme.inkSoft)
                             }
                         }
                     }
+                    .glassRow()
                 }
                 .onDelete { offsets in
-                    for i in offsets { library.deletePlaylist(library.playlists[i].id) }
+                    let ids = offsets.map { library.playlists[$0].id }
+                    for id in ids { library.deletePlaylist(id) }
                 }
             }
+            .brandedList()
             .overlay {
                 if library.playlists.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "list.bullet.rectangle").font(.system(size: 48)).foregroundStyle(.secondary)
-                        Text("Нет плейлистов").font(.headline)
-                        Button("Создать плейлист") { newName = ""; showNew = true }.buttonStyle(.borderedProminent)
+                    VStack(spacing: 14) {
+                        SDMark(size: 90)
+                        Text("Нет плейлистов").font(.headline).foregroundStyle(Theme.ink)
+                        Button { newName = ""; showNew = true } label: {
+                            Text("Создать плейлист").fontWeight(.semibold).foregroundStyle(.white)
+                                .padding(.horizontal, 22).padding(.vertical, 12)
+                                .background(Capsule().fill(Theme.red))
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .padding(28)
+                    .glass(cornerRadius: 28)
                 }
             }
-            .navigationTitle("Плейлисты")
             .navigationDestination(for: UUID.self) { id in PlaylistDetailView(playlistID: id) }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { newName = ""; showNew = true } label: { Image(systemName: "plus") }
+                    Button { newName = ""; showNew = true } label: { Image(systemName: "plus").foregroundStyle(Theme.ink) }
                 }
             }
             .textPrompt("Новый плейлист", isPresented: $showNew, text: $newName, actionTitle: "Создать") { name in
@@ -68,42 +78,60 @@ struct PlaylistDetailView: View {
         let playlist = library.playlist(playlistID)
         let items = playlist.map { library.tracks(in: $0) } ?? []
         List {
+            ScreenHeader(title: playlist?.name ?? "Плейлист", subtitle: countText(items.count))
             if !items.isEmpty {
                 HStack(spacing: 12) {
                     Button {
                         if player.shuffle { player.toggleShuffle() }
                         player.play(items, startAt: 0)
                     } label: {
-                        Label("Слушать", systemImage: "play.fill").frame(maxWidth: .infinity)
+                        Label("Слушать", systemImage: "play.fill").fontWeight(.semibold)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Capsule().fill(Theme.red))
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.plain)
                     Button {
                         if !player.shuffle { player.toggleShuffle() }
                         player.play(items, startAt: Int.random(in: 0..<items.count))
                     } label: {
-                        Label("Перемешать", systemImage: "shuffle").frame(maxWidth: .infinity)
+                        Label("Перемешать", systemImage: "shuffle").fontWeight(.semibold)
+                            .foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .glassCapsule()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
                 }
+                .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
             }
             ForEach(items) { t in
                 TrackRow(track: t)
+                    .glassRow()
                     .onTapGesture { player.toggle(t, in: items) }
             }
             .onDelete { library.removeFromPlaylist(playlistID, at: $0) }
             .onMove { library.movePlaylistTracks(playlistID, from: $0, to: $1) }
         }
-        .listStyle(.plain)
+        .brandedList()
         .overlay {
             if items.isEmpty {
-                VStack(spacing: 12) {
-                    Text("Плейлист пуст").font(.headline)
-                    Button("Добавить треки") { showPicker = true }.buttonStyle(.borderedProminent)
+                VStack(spacing: 14) {
+                    SDMark(size: 80)
+                    Text("Плейлист пуст").font(.headline).foregroundStyle(Theme.ink)
+                    Button { showPicker = true } label: {
+                        Text("Добавить треки").fontWeight(.semibold).foregroundStyle(.white)
+                            .padding(.horizontal, 22).padding(.vertical, 12)
+                            .background(Capsule().fill(Theme.red))
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(28)
+                .glass(cornerRadius: 28)
             }
         }
-        .navigationTitle(playlist?.name ?? "Плейлист")
+        .miniPlayerInset()
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 if !items.isEmpty { EditButton() }
@@ -114,7 +142,7 @@ struct PlaylistDetailView: View {
                         showRename = true
                     } label: { Label("Переименовать", systemImage: "pencil") }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").foregroundStyle(Theme.ink)
                 }
             }
         }

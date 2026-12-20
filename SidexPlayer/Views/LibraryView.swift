@@ -33,23 +33,41 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
+                ScreenHeader(title: "Медиатека", subtitle: library.tracks.isEmpty ? nil : countText(library.tracks.count))
+
                 Picker("Тип", selection: $filter) {
                     ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
 
                 if !items.isEmpty {
                     Button {
                         player.play(items, startAt: 0)
                     } label: {
-                        Label("Слушать всё (\(items.count))", systemImage: "play.circle.fill")
+                        HStack {
+                            Image(systemName: "play.fill")
+                            Text("Слушать всё").fontWeight(.semibold)
+                            Spacer()
+                            Text("\(items.count)").foregroundStyle(.white.opacity(0.75))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 13)
+                        .glassCapsule(tint: Theme.red)
+                        .background(Capsule().fill(Theme.red.opacity(0.85)))
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                 }
 
                 ForEach(items) { t in
                     TrackRow(track: t)
+                        .glassRow()
                         .onTapGesture { player.toggle(t, in: items) }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { deleteTrack = t } label: {
@@ -74,23 +92,29 @@ struct LibraryView: View {
                         }
                 }
             }
-            .listStyle(.plain)
+            .brandedList()
             .overlay {
                 if library.tracks.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "music.note.list").font(.system(size: 48)).foregroundStyle(.secondary)
-                        Text("Пока пусто").font(.headline)
+                    VStack(spacing: 14) {
+                        SDMark(size: 110)
+                        Wordmark(height: 22)
                         Text("Нажми «+», чтобы добавить музыку из Файлов, или запиши голосовое.")
-                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Добавить музыку") { showImporter = true }.buttonStyle(.borderedProminent)
+                            .font(.subheadline).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
+                        Button { showImporter = true } label: {
+                            Text("Добавить музыку").fontWeight(.semibold).foregroundStyle(.white)
+                                .padding(.horizontal, 22).padding(.vertical, 12)
+                                .background(Capsule().fill(Theme.red))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(32)
+                    .padding(28)
+                    .glass(cornerRadius: 28)
+                    .padding(24)
                 } else if library.isImporting {
                     ProgressView("Импорт…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .searchable(text: $search, prompt: "Поиск")
-            .navigationTitle("Медиатека")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
@@ -99,11 +123,11 @@ struct LibraryView: View {
                         }
                         Toggle("По возрастанию", isOn: $ascending)
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down.circle")
+                        Image(systemName: "arrow.up.arrow.down").foregroundStyle(Theme.ink)
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showImporter = true } label: { Image(systemName: "plus") }
+                    Button { showImporter = true } label: { Image(systemName: "plus").foregroundStyle(Theme.ink) }
                 }
             }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: Self.audioTypes, allowsMultipleSelection: true) { result in

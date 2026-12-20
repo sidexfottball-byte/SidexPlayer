@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -54,3 +54,56 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: SidexPlayer.ipa
+
+  screenshots:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 20
+
+      - name: Take screenshots
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          devs = [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          pro = [x for x in devs if "Pro" in x["name"] and "Max" not in x["name"]]
+          print((pro or devs)[-1]["udid"])')
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/SidexPlayer.app
+          mkdir -p shots
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$UDID" com.sidex.player || true
+            xcrun simctl launch "$UDID" com.sidex.player -demo YES "$@"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+          }
+          shot 1_library -tab 0
+          shot 2_playlists -tab 1
+          shot 3_record -tab 2
+          shot 4_player -tab 0 -nowplaying YES
+          xcrun simctl terminate "$UDID" com.sidex.player || true
+          xcrun simctl launch "$UDID" com.sidex.player
+          sleep 5
+          xcrun simctl io "$UDID" screenshot shots/0_empty.png
+          ls -l shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots

@@ -16,60 +16,69 @@ struct RecorderView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    VStack(spacing: 24) {
-                        Text(formatTime(recorder.elapsed))
-                            .font(.system(size: 56, weight: .light, design: .rounded).monospacedDigit())
-                            .foregroundStyle(recorder.isRecording ? .primary : .secondary)
+                ScreenHeader(title: "Запись", subtitle: "Голосовые попадают в медиатеку")
 
-                        LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
-                            .frame(height: 60)
+                VStack(spacing: 22) {
+                    Text(formatTime(recorder.elapsed))
+                        .font(.system(size: 60, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(recorder.isRecording ? Theme.ink : Theme.inkSoft)
 
-                        HStack(spacing: 36) {
-                            if recorder.isRecording {
-                                Button { recorder.cancel() } label: {
-                                    Image(systemName: "xmark").font(.title2)
-                                        .frame(width: 56, height: 56)
-                                        .background(Circle().fill(Color.secondary.opacity(0.2)))
-                                }
+                    LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
+                        .frame(height: 60)
+
+                    HStack(spacing: 34) {
+                        if recorder.isRecording {
+                            Button { recorder.cancel() } label: {
+                                Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                    .frame(width: 56, height: 56)
+                                    .glassCircle()
                             }
-                            Button { toggleRecording() } label: {
-                                ZStack {
-                                    Circle().stroke(Color.red.opacity(0.4), lineWidth: 4).frame(width: 84, height: 84)
-                                    if recorder.isRecording {
-                                        RoundedRectangle(cornerRadius: 8).fill(Color.red).frame(width: 34, height: 34)
-                                    } else {
-                                        Circle().fill(Color.red).frame(width: 68, height: 68)
-                                    }
-                                }
-                            }
-                            if recorder.isRecording {
-                                Button { recorder.togglePause() } label: {
-                                    Image(systemName: recorder.isPaused ? "record.circle" : "pause.fill").font(.title2)
-                                        .frame(width: 56, height: 56)
-                                        .background(Circle().fill(Color.secondary.opacity(0.2)))
+                        }
+                        Button { toggleRecording() } label: {
+                            ZStack {
+                                Circle().fill(Color.clear).frame(width: 92, height: 92).glassCircle()
+                                if recorder.isRecording {
+                                    RoundedRectangle(cornerRadius: 9).fill(Theme.red).frame(width: 34, height: 34)
+                                } else {
+                                    Circle().fill(Theme.red).frame(width: 70, height: 70)
+                                        .shadow(color: Theme.red.opacity(0.5), radius: 12, y: 4)
                                 }
                             }
                         }
-                        .buttonStyle(.plain)
-
-                        Text(recorder.isRecording ? (recorder.isPaused ? "Пауза" : "Идёт запись…") : "Нажми, чтобы записать голосовое")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        if recorder.isRecording {
+                            Button { recorder.togglePause() } label: {
+                                Image(systemName: recorder.isPaused ? "record.circle" : "pause.fill")
+                                    .font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                                    .frame(width: 56, height: 56)
+                                    .glassCircle()
+                            }
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                    .buttonStyle(.plain)
+
+                    Text(recorder.isRecording ? (recorder.isPaused ? "Пауза" : "Идёт запись…") : "Нажми, чтобы записать голосовое")
+                        .font(.footnote).foregroundStyle(Theme.inkSoft)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+                .glass(cornerRadius: 30)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
 
                 if !recentVoices.isEmpty {
-                    Section("Голосовые") {
-                        ForEach(recentVoices) { t in
-                            TrackRow(track: t)
-                                .onTapGesture { player.toggle(t, in: recentVoices) }
-                        }
+                    Text("Голосовые").font(.headline).foregroundStyle(Theme.ink)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 0, trailing: 20))
+                    ForEach(recentVoices) { t in
+                        TrackRow(track: t)
+                            .glassRow()
+                            .onTapGesture { player.toggle(t, in: recentVoices) }
                     }
                 }
             }
-            .navigationTitle("Запись")
+            .brandedList()
             .alert("Нет доступа к микрофону", isPresented: $recorder.permissionDenied) {
                 Button("Настройки") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -110,7 +119,7 @@ struct LevelMeter: View {
         HStack(alignment: .center, spacing: 3) {
             ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                 Capsule()
-                    .fill(active ? Color.red : Color.secondary.opacity(0.5))
+                    .fill(active ? Theme.red : Theme.ink.opacity(0.2))
                     .frame(width: 4, height: max(4, CGFloat(level) * 60))
             }
         }

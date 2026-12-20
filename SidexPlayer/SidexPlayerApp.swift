@@ -12,7 +12,8 @@ struct SidexPlayerApp: App {
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(recorder)
-                .tint(.purple)
+                .tint(Theme.red)
+                .preferredColorScheme(.light)
                 .onOpenURL { url in
                     Task { await library.importFiles([url]) }
                 }
@@ -21,14 +22,33 @@ struct SidexPlayerApp: App {
 }
 
 struct ContentView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    @State private var tab = UserDefaults.standard.integer(forKey: "tab")
+    @State private var demoNowPlaying = false
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LibraryView()
                 .tabItem { Label("Медиатека", systemImage: "music.note.list") }
+                .tag(0)
             PlaylistsView()
                 .tabItem { Label("Плейлисты", systemImage: "list.bullet.rectangle") }
+                .tag(1)
             RecorderView()
                 .tabItem { Label("Запись", systemImage: "mic.fill") }
+                .tag(2)
+        }
+        .fullScreenCover(isPresented: $demoNowPlaying) { NowPlayingView() }
+        .onAppear {
+            // Screenshot mode for CI: -demo YES [-tab N] [-nowplaying YES]
+            let d = UserDefaults.standard
+            guard d.bool(forKey: "demo") else { return }
+            library.loadDemo()
+            player.loadDemo(library.tracks)
+            if d.bool(forKey: "nowplaying") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { demoNowPlaying = true }
+            }
         }
     }
 }

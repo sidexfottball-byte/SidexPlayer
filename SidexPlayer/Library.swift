@@ -176,6 +176,30 @@ final class Library: ObservableObject {
         save()
     }
 
+    // MARK: - Demo (screenshots only, never saved)
+
+    func loadDemo() {
+        let now = Date()
+        func t(_ title: String, _ artist: String?, _ kind: TrackKind, _ dur: Double, _ ago: Double) -> Track {
+            Track(id: UUID(), title: title, artist: artist, fileName: "demo", artworkFileName: nil,
+                  kind: kind, dateAdded: now.addingTimeInterval(-ago), duration: dur)
+        }
+        tracks = [
+            t("Ночной город", "SIDEX", .music, 214, 100),
+            t("Голосовое 20 дек, 11:02", nil, .voice, 37, 300),
+            t("Красный ромб", "SIDEX", .music, 188, 3600),
+            t("Тушь и бумага", "Kuro", .music, 251, 7200),
+            t("Идея для трека", nil, .voice, 64, 9000),
+            t("Ветер с гор", "Aoi", .music, 199, 20000),
+            t("Последний поезд", "SIDEX", .music, 232, 40000)
+        ]
+        playlists = [
+            Playlist(id: UUID(), name: "Для тренировки", trackIDs: tracks.filter { $0.kind == .music }.map(\.id), dateCreated: now),
+            Playlist(id: UUID(), name: "Мои голосовые", trackIDs: tracks.filter { $0.kind == .voice }.map(\.id), dateCreated: now),
+            Playlist(id: UUID(), name: "Вечер", trackIDs: Array(tracks.prefix(3).map(\.id)), dateCreated: now)
+        ]
+    }
+
     // MARK: - Helpers
 
     nonisolated static func coordinatedCopy(from src: URL, to dest: URL) -> Bool {

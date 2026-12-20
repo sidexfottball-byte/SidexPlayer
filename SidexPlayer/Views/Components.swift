@@ -8,18 +8,25 @@ struct ArtworkView: View {
         Group {
             if let track, let img = ArtworkCache.shared.image(for: track) {
                 Image(uiImage: img).resizable().scaledToFill()
+            } else if track?.kind == .voice {
+                ZStack {
+                    LinearGradient(colors: [Theme.ink, Color(red: 0.2, green: 0.17, blue: 0.15)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: "waveform")
+                        .font(.system(size: size * 0.42, weight: .bold))
+                        .foregroundStyle(Theme.red)
+                }
             } else {
                 ZStack {
-                    LinearGradient(colors: track?.kind == .voice ? [.orange, .pink] : [.purple, .indigo],
+                    LinearGradient(colors: [Theme.paper, Theme.paperDeep],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: track?.kind.icon ?? "music.note")
-                        .font(.system(size: size * 0.42, weight: .semibold))
-                        .foregroundStyle(.white)
+                    SDMark(size: size * 0.78)
                 }
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
     }
 }
 
@@ -34,17 +41,17 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.body)
-                    .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
+                    .foregroundStyle(isCurrent ? Theme.red : Theme.ink)
                     .lineLimit(1)
                 Text(track.subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
             if isCurrent {
                 Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "pause.fill")
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Theme.red)
             }
         }
         .contentShape(Rectangle())
@@ -57,38 +64,40 @@ struct MiniPlayerView: View {
 
     var body: some View {
         if let t = player.current {
-            VStack(spacing: 0) {
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.accentColor)
-                        .frame(width: geo.size.width * progress)
+            HStack(spacing: 12) {
+                ArtworkView(track: t, size: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.ink.opacity(0.12))
+                            Capsule().fill(Theme.red).frame(width: geo.size.width * progress)
+                        }
+                    }
+                    .frame(height: 3)
                 }
-                .frame(height: 2)
-                HStack(spacing: 12) {
-                    ArtworkView(track: t, size: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(t.artist ?? t.kind.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Button { player.togglePlayPause() } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 40, height: 40)
-                    Button { player.next() } label: {
-                        Image(systemName: "forward.fill").font(.title3)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 36, height: 40)
+                Spacer(minLength: 0)
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title3).foregroundStyle(Theme.ink)
+                        .frame(width: 40, height: 40)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .buttonStyle(.plain)
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill").font(.body).foregroundStyle(Theme.ink)
+                        .frame(width: 34, height: 40)
+                }
+                .buttonStyle(.plain)
             }
-            .background(.ultraThinMaterial)
+            .padding(.leading, 8)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .glassCapsule()
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
             .contentShape(Rectangle())
             .onTapGesture { showFull = true }
-            .sheet(isPresented: $showFull) { NowPlayingView() }
+            .fullScreenCover(isPresented: $showFull) { NowPlayingView() }
         }
     }
 
