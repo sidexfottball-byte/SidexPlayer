@@ -28,6 +28,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.${{ github.run_number }} \
             build 2>&1 | tee build.log | tail -n 60
 
       - name: Show compile errors
@@ -38,13 +39,14 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/SidexPlayer.app Payload/
-          zip -qry SidexPlayer.ipa Payload
-          ls -lh SidexPlayer.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/SidexPlayer.app/Info.plist
+          zip -qry SidexPlayer-${{ github.run_number }}.ipa Payload
+          ls -lh SidexPlayer-*.ipa
 
       - uses: actions/upload-artifact@v4
         with:
           name: SidexPlayer-ipa
-          path: SidexPlayer.ipa
+          path: SidexPlayer-*.ipa
 
       - name: Release
         uses: softprops/action-gh-release@v2
@@ -53,7 +55,7 @@ jobs:
           name: SidexPlayer build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: SidexPlayer.ipa
+          files: SidexPlayer-${{ github.run_number }}.ipa
 
   screenshots:
     needs: build
