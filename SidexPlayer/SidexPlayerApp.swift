@@ -7,6 +7,7 @@ struct SidexPlayerApp: App {
     @StateObject private var recorder = Recorder()
     @StateObject private var quran = QuranService()
     @StateObject private var audius = AudiusService()
+    @StateObject private var equalizer = Equalizer()
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +17,7 @@ struct SidexPlayerApp: App {
                 .environmentObject(recorder)
                 .environmentObject(quran)
                 .environmentObject(audius)
+                .environmentObject(equalizer)
                 .tint(Theme.red)
                 .preferredColorScheme(.light)
                 .onOpenURL { url in
@@ -55,7 +57,7 @@ struct ContentView: View {
             let d = UserDefaults.standard
             guard d.bool(forKey: "demo") else { return }
             library.loadDemo()
-            player.loadDemo(library.tracks)
+            player.loadDemo(library.tracks, start: d.integer(forKey: "demoTrack"))
             if d.bool(forKey: "nowplaying") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { demoNowPlaying = true }
             }

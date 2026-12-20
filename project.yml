@@ -14,6 +14,13 @@ targets:
     platform: iOS
     sources:
       - SidexPlayer
+      - Shared
+    dependencies:
+      - target: SidexWidget
+    entitlements:
+      path: SidexPlayer/SidexPlayer.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.sidex.player]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sidex.player
@@ -41,3 +48,29 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.audio, public.mp3, public.mpeg-4-audio, com.microsoft.waveform-audio, org.xiph.flac]
+
+  SidexWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - SidexWidget
+      - Shared
+    entitlements:
+      path: SidexWidget/SidexWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.sidex.player]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidex.player.widget
+        PRODUCT_NAME: SidexWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+    info:
+      path: SidexWidget/Info.plist
+      properties:
+        CFBundleDisplayName: SidexPlayer
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import UIKit
+import WidgetKit
 
 @MainActor
 final class Player: ObservableObject {
@@ -15,6 +16,8 @@ final class Player: ObservableObject {
     @Published private(set) var shuffle = false
     @Published var repeatMode: RepeatMode = .off
     @Published private(set) var rate: Float = 1.0
+    @Published private(set) var sleepEndDate: Date?
+    @Published private(set) var sleepAtTrackEnd = false
     var isScrubbing = false
 
     var current: Track? {
@@ -26,10 +29,21 @@ final class Player: ObservableObject {
     private var originalQueue: [Track] = []
     private var timeObserver: Any?
     private var observers: [NSObjectProtocol] = []
+    private var sleepTimer: Timer?
+    private var remoteArtwork: (url: URL, image: UIImage)?
+    private var lastShared: String?
 
     init() {
         configureSession()
         setupRemoteCommands()
+        PlaybackBridge.handler = { [weak self] cmd in
+            guard let self else { return }
+            switch cmd {
+            case .toggle: self.togglePlayPause()
+            case .next: self.next()
+            case .previous: self.previous()
+            }
+        }
 
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
@@ -107,10 +121,51 @@ final class Player: ObservableObject {
         guard let t = current else { stop(); return }
         let item = AVPlayerItem(url: t.playbackURL)
         player.replaceCurrentItem(with: item)
+        Task { await attachEqualizer(to: item) }
+        if let art = t.remoteArtworkURL, remoteArtwork?.url != art { Task { await loadRemoteArtwork(art) } }
         duration = t.duration
         currentTime = 0
         if autoplay { resume() } else { updateNowPlaying() }
     }
+
+    private func attachEqualizer(to item: AVPlayerItem) async {
+        guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio),
+              let track = tracks.first, player.currentItem === item else { return }
+        item.audioMix = EQTap.makeAudioMix(for: track)
+    }
+
+    private func loadRemoteArtwork(_ url: URL) async {
+        guard let res = try? await URLSession.shared.data(from: url), let img = UIImage(data: res.0) else { return }
+        remoteArtwork = (url, img)
+        updateNowPlaying()
+    }
+
+    // MARK: - Sleep timer
+
+    func setSleepTimer(minutes: Int?) {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        sleepAtTrackEnd = false
+        guard let minutes, minutes > 0 else {
+            sleepEndDate = nil
+            return
+        }
+        let seconds = TimeInterval(minutes * 60)
+        sleepEndDate = Date().addingTimeInterval(seconds)
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.pause()
+                self?.sleepEndDate = nil
+            }
+        }
+    }
+
+    func setSleepAtTrackEnd() {
+        setSleepTimer(minutes: nil)
+        sleepAtTrackEnd = true
+    }
+
+    var sleepActive: Bool { sleepEndDate != nil || sleepAtTrackEnd }
 
     // MARK: - Controls
 
@@ -140,6 +195,7 @@ final class Player: ObservableObject {
         currentTime = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        shareNowPlaying(nil)
     }
 
     func next() { advance(auto: false) }
@@ -195,11 +251,12 @@ final class Player: ObservableObject {
     }
 
     /// Screenshot mode: show a track as playing without loading audio.
-    func loadDemo(_ tracks: [Track]) {
-        guard let first = tracks.first else { return }
+    func loadDemo(_ tracks: [Track], start: Int = 0) {
+        guard tracks.indices.contains(start) else { return }
+        let first = tracks[start]
         originalQueue = tracks
         queue = tracks
-        index = 0
+        index = start
         duration = first.duration
         currentTime = first.duration * 0.38
         isPlaying = true
@@ -237,6 +294,12 @@ final class Player: ObservableObject {
 
     private func itemEnded(_ id: ObjectIdentifier?) {
         guard let item = player.currentItem, id == ObjectIdentifier(item) else { return }
+        if sleepAtTrackEnd {
+            sleepAtTrackEnd = false
+            pause()
+            seek(to: 0)
+            return
+        }
         if repeatMode == .one {
             seek(to: 0)
             resume()
@@ -308,8 +371,20 @@ final class Player: ObservableObject {
         }
         if let img = ArtworkCache.shared.image(for: t) {
             info[MPMediaItemPropertyArtwork] = Player.makeArtwork(img)
+        } else if let ra = remoteArtwork, ra.url == t.remoteArtworkURL {
+            info[MPMediaItemPropertyArtwork] = Player.makeArtwork(ra.image)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        shareNowPlaying(t)
+    }
+
+    private func shareNowPlaying(_ t: Track?) {
+        let subtitle = t.map { $0.artist ?? $0.kind.title }
+        let key = "\(t?.id.uuidString ?? "-")|\(isPlaying)"
+        guard key != lastShared else { return }
+        lastShared = key
+        SharedNowPlaying.write(title: t?.title, subtitle: subtitle, isPlaying: isPlaying && t != nil)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     nonisolated static func makeArtwork(_ img: UIImage) -> MPMediaItemArtwork {

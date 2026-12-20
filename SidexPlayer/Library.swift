@@ -232,6 +232,9 @@ final class Library: ObservableObject {
         tracks = [
             t("Ночной город", "SIDEX", .music, 214, 100),
             t("Голосовое 20 дек, 11:02", nil, .voice, 37, 300),
+            Track(id: UUID(), title: "1. Ал-Фатиха", artist: "Мишари Рашид Аль-Афаси", fileName: "demo",
+                  artworkFileName: nil, kind: .quran, dateAdded: now.addingTimeInterval(-1000), duration: 52,
+                  sourceKey: "quran-demo-1"),
             t("Красный ромб", "SIDEX", .music, 188, 3600),
             t("Тушь и бумага", "Kuro", .music, 251, 7200),
             t("Идея для трека", nil, .voice, 64, 9000),

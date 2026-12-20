@@ -41,6 +41,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/SidexPlayer.app Payload/
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/SidexPlayer.app/Info.plist
           zip -qry SidexPlayer-${{ github.run_number }}.ipa Payload
+          ls Payload/SidexPlayer.app/PlugIns || true
           ls -lh SidexPlayer-*.ipa
 
       - uses: actions/upload-artifact@v4
@@ -71,7 +72,7 @@ jobs:
 
       - name: Probe online APIs
         run: |
-          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer"; do
+          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer" "https://api.alquran.cloud/v1/surah/1/editions/quran-uthmani,ru.kuliev" "https://lrclib.net/api/search?track_name=Numb&artist_name=Linkin%20Park"; do
             echo "== $u"; curl -sSL -m 30 "$u" | head -c 700; echo
           done
 
@@ -108,6 +109,8 @@ jobs:
           shot 4_online -tab 3
           shot 5_record -tab 4
           shot 6_player -tab 0 -nowplaying YES
+          shot 7_quran_text -tab 0 -nowplaying YES -demoTrack 2 -showtext YES
+          shot 8_eq -tab 0 -nowplaying YES -eq YES
           xcrun simctl terminate "$UDID" com.sidex.player || true
           xcrun simctl launch "$UDID" com.sidex.player
           sleep 5

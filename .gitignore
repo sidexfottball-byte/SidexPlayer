@@ -4,3 +4,5 @@ Payload/
 *.ipa
 SidexPlayer/Info.plist
 .DS_Store
+SidexWidget/Info.plist
+*.entitlements
