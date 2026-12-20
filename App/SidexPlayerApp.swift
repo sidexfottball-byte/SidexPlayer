@@ -20,6 +20,23 @@ struct SidexPlayerApp: App {
         var ids = Set<String>()
         return (bundled + manualFilms + shelves.flatMap(\.films)).filter { ids.insert($0.id).inserted }
     }
+    private static let feed = URL(string:"https://raw.githubusercontent.com/sidexfottball-byte/SidexPlayer/astra/6-3-handoff/cinema.json")!
+    @Published private(set) var fetching = false
+    @Published private(set) var catalogFailed = false
+    func loadCinema() async {
+        guard !fetching else { return }
+        fetching = true
+        defer { fetching = false }
+        do {
+            let shelf = try await ExternalNetwork.loadCatalog(Self.feed,name:"SIDEX Кино")
+            try Task.checkCancellation()
+            refresh(shelf)
+            catalogFailed = false
+        } catch {
+            if !Task.isCancelled { catalogFailed = true }
+        }
+    }
+
     private let store = UserDefaults.standard
     private let key = "SidexPlayer.progress.v1"
     private static let shelvesKey = "SidexPlayer.shelves.v1"

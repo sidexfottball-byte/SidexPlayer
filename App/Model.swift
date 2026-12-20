@@ -156,6 +156,7 @@ enum CatalogImport {
         let year, minutes: Int?
         let sources: [String]
         let russianVoices: [String]?
+        let poster: String?
     }
 
     static let regions: [(code: String, name: String)] = Locale.isoRegionCodes.compactMap { code -> (String,String)? in
@@ -209,7 +210,7 @@ enum CatalogImport {
                         sourcePage: SiteAddress.https(f.sourcePage ?? "")?.absoluteString ?? "",
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
-                        minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:nil, ultraHD:nil,
+                        minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:SiteAddress.https(f.poster ?? "")?.absoluteString, ultraHD:nil,
                         voices:studios, series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))

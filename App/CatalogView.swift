@@ -15,6 +15,13 @@ private struct Art: View {
             ZStack {
                 LinearGradient(colors: colors.map{$0.opacity(0.7)} + [ink], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: film.icon).font(.system(size: min(g.size.height * 0.48, g.size.width * 0.55), weight: .light)).foregroundStyle(.white.opacity(0.65))
+                if let poster = film.poster, let url = URL(string:poster) {
+                    AsyncImage(url:url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped()
+                        }
+                    }
+                }
                 LinearGradient(colors: [.clear, .black.opacity(0.44)], startPoint: .center, endPoint: .bottom)
             }.frame(width:g.size.width,height:g.size.height).clipped()
         }.accessibilityHidden(true)
@@ -39,7 +46,12 @@ struct CatalogView: View {
                 VStack(alignment:.leading,spacing:22) {
                     HStack { Text("SIDEX  /  CINEMA").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
-                    if library.loadError && library.films.isEmpty {
+                    if library.fetching && library.films.isEmpty {
+                        ProgressView("Загружаем фильмы…")
+                    } else if library.catalogFailed && library.films.isEmpty {
+                        Text("Не удалось загрузить фильмы.").font(.headline)
+                        Button("Повторить") { Task { await library.loadCinema() } }
+                    } else if library.loadError && library.films.isEmpty {
                         Text("Не удалось открыть каталог.").foregroundStyle(.secondary)
                     } else if library.films.isEmpty {
                         VStack(alignment:.leading,spacing:12) {
@@ -92,11 +104,27 @@ struct CatalogView: View {
                  }
              }
         }
+        .refreshable { await library.loadCinema() }
+        .task {
+            if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == nil {
+                await library.loadCinema()
+            }
+        }
         .fullScreenCover(item:$playback) { request in
             ScreeningView(film:request.film,resume:request.time,prefer4K:false).environmentObject(library)
         }
 #if DEBUG && targetEnvironment(simulator)
         .task {
+            if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "cinema" {
+                await library.loadCinema()
+                guard let first = library.films.first(where:{ $0.original == "Emesis Blue" }) else {
+                    let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")
+                    try? "FAIL remote feed".write(to:report,atomically:true,encoding:.utf8)
+                    return
+                }
+                start(first)
+                return
+            }
             guard let raw = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"],
                   let url = URL(string:"https://test.invalid/feed.json"),
                   let shelf = try? CatalogImport.shelf(from:Data(raw.utf8),at:url,name:"CI"),

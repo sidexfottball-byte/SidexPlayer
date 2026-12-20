@@ -491,8 +491,9 @@ struct ScreeningView: View {
 #if DEBUG && targetEnvironment(simulator)
 extension Screening {
     func checkPlayback(episode: Bool) async {
-        let midpoint = episode ? 742.0 : 2029.0
-        let duration = episode ? 1486.0 : 4058.0
+        let cinema = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "cinema"
+        let midpoint = cinema ? 420.0 : (episode ? 742.0 : 2029.0)
+        let standardDuration = episode ? 1486.0 : 4058.0
         let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
             .appendingPathComponent("playback.txt")
         var samples = [String]()
@@ -507,9 +508,10 @@ extension Screening {
                     record("FAIL seek"); return
                 }
             }
-            if stage == 2 { selectSource(1) }
+            if stage == 2 { selectSource(cinema ? 2 : 1) }
+            let duration = cinema ? (stage == 2 ? 6514.0 : 6582.0) : standardDuration
             let target = stage == 0 ? 0.0 : midpoint
-            let height = stage == 2 ? 240 : 480
+            let height = stage == 2 && !cinema ? 240 : 480
             var anchor: Double?
             var passed = false
             for _ in 0..<180 {
@@ -522,6 +524,10 @@ extension Screening {
                       player.timeControlStatus == .playing, !waiting,
                       now >= target - 1, now < target + 20 else { continue }
                 if let first = anchor, now - first >= 1.5 {
+                    if cinema {
+                        guard activeSource == (stage == 2 ? 2 : 0) else { record("FAIL audio"); return }
+                        samples.append(voices[activeSource!])
+                    }
                     samples.append("\(height)p \(first)->\(now)")
                     passed = true
                     break
