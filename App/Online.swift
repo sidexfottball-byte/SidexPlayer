@@ -45,7 +45,11 @@ enum Online {
 }
 
 struct CinemaRoot: View {
+#if DEBUG && targetEnvironment(simulator)
+    @State private var tab = Int(ProcessInfo.processInfo.environment["SIDEX_PREVIEW_TAB"] ?? "") ?? 0
+#else
     @State private var tab = 0
+#endif
     var body: some View {
         TabView(selection:$tab) {
             CatalogView().tabItem { Label("Главная",systemImage:"house.fill") }.tag(0)
@@ -94,7 +98,11 @@ private struct Profile: View {
 private struct Discovery: View {
     let search: Bool
     @EnvironmentObject private var library: Library
+#if DEBUG && targetEnvironment(simulator)
+    @State private var text = ProcessInfo.processInfo.environment["SIDEX_PREVIEW_QUERY"] ?? ""
+#else
     @State private var text = ""
+#endif
     @State private var category = 0
     @State private var page = 1
     @State private var pages = 1

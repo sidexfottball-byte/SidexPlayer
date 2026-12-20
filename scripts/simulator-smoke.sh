@@ -7,11 +7,18 @@ xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
 xcrun simctl bootstatus "$udid" -b
 xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Debug -destination "id=$udid" -derivedDataPath "$dest/Derived" build
 xcrun simctl install "$udid" "$dest/Derived/Build/Products/Debug-iphonesimulator/SidexPlayer.app"
-SIMCTL_CHILD_SIDEX_TEST_FEED=offline xcrun simctl launch "$udid" studio.sidex.player
-sleep 5
-xcrun simctl io "$udid" screenshot "$dest/catalog.png"
-test -s "$dest/catalog.png"
-xcrun simctl terminate "$udid" studio.sidex.player
+capture_tab() {
+    local tab="$1" name="$2" delay="$3" query="${4:-}"
+    SIMCTL_CHILD_SIDEX_TEST_FEED=offline SIMCTL_CHILD_SIDEX_PREVIEW_TAB="$tab" SIMCTL_CHILD_SIDEX_PREVIEW_QUERY="$query" xcrun simctl launch "$udid" studio.sidex.player
+    sleep "$delay"
+    xcrun simctl io "$udid" screenshot "$dest/$name.png"
+    test -s "$dest/$name.png"
+    xcrun simctl terminate "$udid" studio.sidex.player
+}
+capture_tab 0 catalog 16
+capture_tab 1 collections 18
+capture_tab 2 profile 7
+capture_tab 3 search 16 "Такопи"
 
 # Supply the external catalog only to the simulator, after the clean launch.
 data="$(xcrun simctl get_app_container "$udid" studio.sidex.player data)"
