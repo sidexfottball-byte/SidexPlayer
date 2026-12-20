@@ -82,3 +82,111 @@ enum SiteAddress {
         return parts.url
     }
 }
+
+enum ImportProblem: LocalizedError {
+    case directLink, catalogLink, unsupportedCountry, emptyTitle, invalidCatalog, unsupportedVideo, webPage, offline, tooLarge
+    var errorDescription: String? {
+        switch self {
+        case .directLink: return "Нужна прямая HTTPS-ссылка на файл .mp4 или плейлист .m3u8, не страница сайта."
+        case .catalogLink: return "Укажи полный HTTPS-адрес файла каталога."
+        case .unsupportedCountry: return "Выбери страну фильма. Российские и узбекские фильмы не добавляются."
+        case .emptyTitle: return "Укажи название фильма."
+        case .invalidCatalog: return "Каталог не соответствует формату SIDEX или содержит неверные записи."
+        case .unsupportedVideo: return "Сервер не отдал видео MP4 или HLS."
+        case .webPage: return "По этой ссылке открывается страница или веб-плеер, а не видео. Нужна прямая ссылка .mp4 или .m3u8."
+        case .offline: return "Источник недоступен. Проверь адрес и соединение."
+        case .tooLarge: return "Размер каталога больше допустимых 256 КБ."
+        }
+    }
+}
+
+enum DirectSource {
+    static func parse(_ text: String) -> URL? {
+        guard let url = SiteAddress.https(text),
+              ["mp4","m3u8"].contains(url.pathExtension.lowercased()) else { return nil }
+        return url
+    }
+    static func validatePrefix(_ bytes: Data, mimeType: String?) throws {
+        let header = String(decoding: bytes.prefix(1024), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        if mimeType?.lowercased().contains("html") == true || header.hasPrefix("<") { throw ImportProblem.webPage }
+        if header.hasPrefix("#EXTM3U") { return }
+        if bytes.count >= 12, bytes.dropFirst(4).prefix(4).elementsEqual("ftyp".utf8) { return }
+        throw ImportProblem.unsupportedVideo
+    }
+}
+
+struct ImportedShelf: Identifiable, Codable {
+    let id: String
+    let name: String
+    let feed: String
+    let films: [Film]
+}
+
+enum CatalogImport {
+    private struct Wire: Decodable {
+        let version: Int
+        let movies: [Entry]
+    }
+    private struct Entry: Decodable {
+        let id, title, country: String
+        let original, genre, description, credit, sourcePage, licensePage: String?
+        let year, minutes: Int?
+        let sources: [String]
+    }
+
+    static let regions: [(code: String, name: String)] = Locale.isoRegionCodes.compactMap { code -> (String,String)? in
+        country(for: code).map { (code, $0) }
+    }.sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+
+    static func country(for code: String) -> String? {
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard code.count == 2, code != "RU", code != "UZ", Locale.isoRegionCodes.contains(code) else { return nil }
+        return Locale(identifier:"ru_RU").localizedString(forRegionCode: code)
+    }
+
+    static func movie(title: String, country code: String, url raw: String) throws -> Film {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...140).contains(title.count) else { throw ImportProblem.emptyTitle }
+        guard let country = country(for: code) else { throw ImportProblem.unsupportedCountry }
+        guard let url = DirectSource.parse(raw) else { throw ImportProblem.directLink }
+        return Film(id:"manual:" + url.absoluteString, title:title, original:title, genre:"Внешний источник",
+                    country:country, blurb:"Прямая ссылка, добавленная на этом устройстве.",
+                    credit:"Внешний источник. Используй видео, к которому у тебя есть доступ.",
+                    sourcePage:"", licensePage:"", icon:"film", year:0, minutes:0,
+                    sources:[url.absoluteString], poster:nil, ultraHD:nil)
+    }
+
+    static func shelf(from data: Data, at url: URL, name rawName: String) throws -> ImportedShelf {
+        guard data.count <= 256 * 1024 else { throw ImportProblem.tooLarge }
+        let doc = try JSONDecoder().decode(Wire.self, from: data)
+        guard doc.version == 1, (1...150).contains(doc.movies.count),
+              Set(doc.movies.map(\.id)).count == doc.movies.count else { throw ImportProblem.invalidCatalog }
+        let films = try doc.movies.map { f -> Film in
+            let title = f.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...120).contains(f.id.count), (1...140).contains(title.count),
+                  let country = country(for:f.country), (1...6).contains(f.sources.count) else { throw ImportProblem.invalidCatalog }
+            let urls = f.sources.compactMap(DirectSource.parse).map(\.absoluteString)
+            guard urls.count == f.sources.count, Set(urls).count == urls.count else { throw ImportProblem.invalidCatalog }
+            return Film(id:"feed:" + Data(url.absoluteString.utf8).base64EncodedString() + ":" + f.id,
+                        title:title, original:String((f.original ?? title).prefix(140)), genre:String((f.genre ?? "Внешний источник").prefix(60)),
+                        country:country, blurb:String((f.description ?? "").prefix(1200)), credit:String((f.credit ?? "Внешний источник").prefix(400)),
+                        sourcePage: SiteAddress.https(f.sourcePage ?? "")?.absoluteString ?? "",
+                        licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
+                        year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
+                        minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:nil, ultraHD:nil)
+        }
+        let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
+        return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)
+    }
+}
+
+extension Film {
+    var imported: Bool { id.hasPrefix("feed:") || id.hasPrefix("manual:") }
+    var metadata: String {
+        [year > 0 ? String(year) : nil, minutes > 0 ? "\(minutes) мин" : nil, genre].compactMap { $0 }.joined(separator:"  ·  ")
+    }
+    var detailMetadata: String {
+        [year > 0 ? String(year) : nil, country, minutes > 0 ? "\(minutes) мин" : nil].compactMap { $0 }.joined(separator:"  ·  ")
+    }
+}

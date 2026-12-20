@@ -22,11 +22,15 @@ import AVFoundation
     private var onSave: ((Double, Double) -> Void)?
     private var onFinish: (() -> Void)?
     private var timeout: Task<Void, Never>?
-    func start(urls: [URL], resume: Double, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
+    private var validation: Task<Void, Never>?
+    private var checkFormat = false
+    private var formatFailure: String?
+    func start(urls: [URL], resume: Double, checkFormat: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
         stop()
         sources = urls; position = StreamRoute.resumeTime(resume, duration: .nan)
         preferredIndex = 0; order = StreamRoute.order(count: urls.count, startingAt: 0)
         finished = false; wantsPlay = true; onSave = save; onFinish = end
+        self.checkFormat = checkFormat; formatFailure = nil
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         open()
@@ -37,11 +41,28 @@ import AVFoundation
         player.pause()
         guard let index = order.first, sources.indices.contains(index) else {
             activeSource = nil; item = nil; player.replaceCurrentItem(with: nil)
-            waiting = false; failure = "Не удалось загрузить фильм. Проверь интернет или выбери другой источник."
+            waiting = false; failure = formatFailure ?? "Не удалось загрузить фильм. Проверь интернет или выбери другой источник."
             return
         }
         activeSource = index; failure = nil; waiting = true
-        let media = AVPlayerItem(url: sources[index])
+        item = nil; player.replaceCurrentItem(with:nil)
+        let url = sources[index]
+        if checkFormat {
+            validation = Task { [weak self] in
+                do {
+                    try await ExternalNetwork.verifyVideo(url)
+                    guard !Task.isCancelled, let self, self.generation == token else { return }
+                    self.loadVideo(url, token:token)
+                } catch {
+                    guard !Task.isCancelled, let self, self.generation == token else { return }
+                    self.formatFailure = error.localizedDescription
+                    self.next()
+                }
+            }
+        } else { loadVideo(url,token:token) }
+    }
+    private func loadVideo(_ url: URL, token: Int) {
+        let media = AVPlayerItem(url: url)
         item = media; player.replaceCurrentItem(with: media)
         watch = media.observe(\.status, options: [.initial, .new]) { [weak self] observed, _ in
             let status = observed.status
@@ -100,16 +121,17 @@ import AVFoundation
         if !waiting && failure == nil { wantsPlay = player.timeControlStatus != .paused || finished }
         checkpoint()
         if finished { position = 0; finished = false }
-        preferredIndex = selected
+        preferredIndex = selected; formatFailure = nil
         order = StreamRoute.order(count: sources.count, startingAt: selected)
         open()
     }
     func retry() {
-        checkpoint(); wantsPlay = true
+        checkpoint(); wantsPlay = true; formatFailure = nil
         order = StreamRoute.order(count: sources.count, startingAt: preferredIndex)
         open()
     }
     private func clearObservers() {
+        validation?.cancel(); validation = nil
         timeout?.cancel(); timeout = nil; watch?.invalidate(); watch = nil
         if let clock { player.removeTimeObserver(clock); self.clock = nil }
         if let ends { NotificationCenter.default.removeObserver(ends); self.ends = nil }
@@ -134,7 +156,7 @@ struct ScreeningView: View {
         Menu {
             ForEach(choices.indices, id: \.self) { i in
                 Button { screening.selectSource(i) } label: {
-                    let label = StreamRoute.label(for: choices[i], index: i)
+                    let label = film.imported ? "Источник \(i + 1) · \(choices[i].pathExtension.uppercased())" : StreamRoute.label(for: choices[i], index: i)
                     if screening.activeSource == i { Label(label, systemImage: "checkmark") }
                     else { Text(label) }
                 }
@@ -160,7 +182,7 @@ struct ScreeningView: View {
                 }
             }
         }.background(Color.black).onAppear {
-            screening.start(urls: choices, resume: resume, save: { library.save(film, time: $0, total: $1) }, end: { library.clear(film) })
+            screening.start(urls: choices, resume: resume, checkFormat: film.imported, save: { library.save(film, time: $0, total: $1) }, end: { library.clear(film) })
         }.onDisappear { screening.stop(); try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
          .onChange(of: phase) { p in if p != .active { screening.checkpoint() } }
     }

@@ -22,3 +22,18 @@ scheme=ET.parse(root/'SidexPlayer.xcodeproj/xcshareddata/xcschemes/SidexPlayer.x
 assert all(n.attrib['BlueprintIdentifier'] in defs for n in scheme.iter('BuildableReference'))
 assert 'NSAllowsArbitraryLoads' not in info.get('NSAppTransportSecurity',{})
 print(f'{len(rows)} films; HTTPS, credits, resources, scheme, project references OK.')
+
+examples = json.loads((root / 'App/Resources/example-catalog.json').read_text())
+assert examples['version'] == 1 and len(examples['movies']) == 2
+hosts = set()
+for film in examples['movies']:
+    assert film['country'] not in ('RU', 'UZ') and film['credit'] and film['licensePage']
+    for link in film['sources']:
+        url = urlparse(link)
+        assert url.scheme == 'https' and url.path.lower().endswith(('.m3u8', '.mp4'))
+        hosts.add(url.hostname)
+assert len(hosts) == 2
+assert 'App/Resources/example-catalog.json' in source
+assert 'MARKETING_VERSION=0.3.0' in source
+assert not (root/'App/Sites.swift').exists() and not (root/'App/FilmRise.swift').exists()
+print('Validated two independent example providers, no webview, and v0.3 packaging.')

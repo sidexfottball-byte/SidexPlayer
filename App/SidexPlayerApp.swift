@@ -9,23 +9,48 @@ struct SidexPlayerApp: App {
 }
 
 @MainActor final class Library: ObservableObject {
-    @Published private(set) var films: [Film] = []
+    @Published private var bundled: [Film] = []
+    @Published private(set) var shelves: [ImportedShelf]
+    @Published private(set) var manualFilms: [Film]
     @Published private(set) var loadError = false
     @Published private(set) var progress: [String: WatchMark]
+    var films: [Film] { manualFilms + shelves.flatMap(\.films) + bundled }
     private let store = UserDefaults.standard
     private let key = "SidexPlayer.progress.v1"
+    private static let shelvesKey = "SidexPlayer.shelves.v1"
+    private static let manualKey = "SidexPlayer.manual.v1"
     init() {
-        progress = (UserDefaults.standard.data(forKey: "SidexPlayer.progress.v1").flatMap { try? JSONDecoder().decode([String:WatchMark].self, from:$0) }) ?? [:]
+        let store = UserDefaults.standard
+        progress = store.data(forKey: "SidexPlayer.progress.v1").flatMap { try? JSONDecoder().decode([String:WatchMark].self, from:$0) } ?? [:]
+        shelves = store.data(forKey: Self.shelvesKey).flatMap { try? JSONDecoder().decode([ImportedShelf].self, from:$0) } ?? []
+        manualFilms = store.data(forKey: Self.manualKey).flatMap { try? JSONDecoder().decode([Film].self, from:$0) } ?? []
         do {
             guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
-            films = try Catalog.read(Data(contentsOf: url))
+            bundled = try Catalog.read(Data(contentsOf: url))
         } catch { loadError = true }
     }
     func save(_ film: Film, time: Double, total: Double) {
         guard total.isFinite, total > 0, time.isFinite, time >= 5 else { return }
         if let m = WatchMark.at(time, duration: total) { progress[film.id] = m } else { progress.removeValue(forKey: film.id) }
-        persist()
+        persist(progress, key:key)
     }
-    func clear(_ film: Film) { progress.removeValue(forKey: film.id); persist() }
-    private func persist() { if let data = try? JSONEncoder().encode(progress) { store.set(data, forKey: key) } }
+    func clear(_ film: Film) { progress.removeValue(forKey: film.id); persist(progress, key:key) }
+    func update(_ film: Film) {
+        manualFilms.removeAll { $0.id == film.id }; manualFilms.insert(film, at:0)
+        persist(manualFilms, key:Self.manualKey)
+    }
+    func refresh(_ shelf: ImportedShelf) {
+        if let i = shelves.firstIndex(where:{ $0.id == shelf.id }) { shelves[i] = shelf }
+        else { shelves.append(shelf) }
+        persist(shelves, key:Self.shelvesKey)
+    }
+    func removeManual(at indexes: IndexSet) {
+        manualFilms.remove(atOffsets:indexes); persist(manualFilms, key:Self.manualKey)
+    }
+    func removeShelves(at indexes: IndexSet) {
+        shelves.remove(atOffsets:indexes); persist(shelves, key:Self.shelvesKey)
+    }
+    private func persist<Value: Encodable>(_ value: Value, key: String) {
+        if let data = try? JSONEncoder().encode(value) { store.set(data, forKey:key) }
+    }
 }

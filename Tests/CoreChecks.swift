@@ -28,7 +28,34 @@ import Foundation
         for bad in ["", "http://example.org", "example.org", "file:///tmp/x", "javascript:alert(1)", "https://user:pass@example.org", "https:///film", "https://", "https://a..org/film", "https://example.org/x y", "https://example.org:70000"] {
             precondition(SiteAddress.https(bad) == nil)
         }
-        print("OK: HTTPS site address validation")
+        precondition(DirectSource.parse("https://example.org/VIDEO.MP4?v=1") != nil)
+        precondition(DirectSource.parse("https://example.org/watch?id=1") == nil)
+        precondition(CatalogImport.country(for:"RU") == nil)
+        precondition(CatalogImport.country(for:"uz") == nil)
+        precondition(CatalogImport.country(for:"US") != nil)
+        let examplePath = URL(fileURLWithPath:path).deletingLastPathComponent().appendingPathComponent("example-catalog.json")
+        let fixture = try Data(contentsOf:examplePath)
+        let base = URL(string:"https://example.org/collection.json")!
+        let external = try CatalogImport.shelf(from:fixture, at:base, name:"Open collection")
+        precondition(external.films.count == 2 && external.films.allSatisfy(\.imported))
+        precondition(Set(external.films.flatMap(\.urls).compactMap(\.host)).count == 2)
+        precondition(external.films.allSatisfy{ !$0.metadata.contains("0 мин") })
+        let refreshed = try CatalogImport.shelf(from:fixture, at:base, name:"Renamed")
+        precondition(external.films.map(\.id) == refreshed.films.map(\.id))
+        let direct = try CatalogImport.movie(title:"Open film",country:"US",url:"https://example.org/film.mp4")
+        precondition(direct.imported && direct.year == 0 && direct.minutes == 0)
+        try DirectSource.validatePrefix(Data("#EXTM3U\n#EXT-X-VERSION:3".utf8), mimeType:"application/vnd.apple.mpegurl")
+        try DirectSource.validatePrefix(Data([0,0,0,32] + Array("ftypisom".utf8)), mimeType:"video/mp4")
+        do {
+            try DirectSource.validatePrefix(Data("<!doctype html><body>Player</body>".utf8), mimeType:"application/octet-stream")
+            preconditionFailure("An HTML page must not be accepted by the video player")
+        } catch ImportProblem.webPage {}
+        let duplicate = Data("{\"version\":1,\"movies\":[]}".utf8)
+        do {
+            _ = try CatalogImport.shelf(from:duplicate, at:base, name:"Empty")
+            preconditionFailure("An empty catalog must not replace a real collection")
+        } catch ImportProblem.invalidCatalog {}
+        print("OK: HTTPS addresses, HTML rejection, two-provider import and stable resume IDs")
         print("OK: catalog, search, progress, end-of-film, formatting")
     }
 }

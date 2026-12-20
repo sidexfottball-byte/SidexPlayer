@@ -1,0 +1,189 @@
+import SwiftUI
+import Foundation
+
+enum ExternalNetwork {
+    static func verifyVideo(_ url: URL) async throws {
+        let (body, mime) = try await request(url, limit: 4096, partial: true)
+        try DirectSource.validatePrefix(body, mimeType:mime)
+    }
+
+    static func loadCatalog(_ url: URL, name: String) async throws -> ImportedShelf {
+        let (body, mime) = try await request(url, limit: 256 * 1024, partial: false)
+        if mime?.lowercased().contains("html") == true { throw ImportProblem.invalidCatalog }
+        do { return try CatalogImport.shelf(from:body, at:url, name:name) }
+        catch is DecodingError { throw ImportProblem.invalidCatalog }
+    }
+
+    private static func request(_ url: URL, limit: Int, partial: Bool) async throws -> (Data, String?) {
+        var request = URLRequest(url:url, cachePolicy:.reloadIgnoringLocalCacheData, timeoutInterval:12)
+        request.setValue(partial ? "video/mp4, application/vnd.apple.mpegurl, */*" : "application/json, */*", forHTTPHeaderField:"Accept")
+        if partial && url.pathExtension.lowercased() == "mp4" { request.setValue("bytes=0-4095", forHTTPHeaderField:"Range") }
+        let (stream, raw) = try await URLSession.shared.bytes(for:request)
+        defer { stream.task.cancel() }
+        guard let response = raw as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode), response.url?.scheme == "https" else { throw ImportProblem.offline }
+        if !partial && raw.expectedContentLength > Int64(limit) { throw ImportProblem.tooLarge }
+        var body = Data()
+        for try await byte in stream {
+            if body.count == limit {
+                if partial { break }
+                throw ImportProblem.tooLarge
+            }
+            body.append(byte)
+            if partial && body.count == limit { break }
+        }
+        return (body,response.mimeType)
+    }
+}
+
+struct ImportsView: View {
+    private enum FormKind: String, Identifiable {
+        case film, catalog
+        var id: String { rawValue }
+        var title: String { self == .film ? "Добавить фильм" : "Подключить каталог" }
+    }
+    @EnvironmentObject private var library: Library
+    @State private var form: FormKind?
+    @State private var refreshJob: Task<Void,Never>?
+    @State private var status: String?
+
+    var body: some View {
+        List {
+            Section {
+                Button { form = .film } label: { Label("Добавить фильм",systemImage:"play.rectangle") }
+                Button { form = .catalog } label: { Label("Подключить каталог",systemImage:"rectangle.stack.badge.plus") }
+                if !library.shelves.contains(where:{ $0.id == "sidex-examples" }) {
+                    Button { addExamples() } label: { Label("Добавить 2 примера",systemImage:"sparkles") }
+                }
+            } footer: {
+                Text("Фильмы из подключённых источников появятся в общем каталоге и откроются во встроенном плеере.")
+            }
+            if refreshJob != nil { ProgressView("Получаем каталог…") }
+            if let status { Text(status).foregroundStyle(.secondary) }
+            if !library.shelves.isEmpty {
+                Section("Каталоги") {
+                    ForEach(library.shelves) { shelf in
+                        HStack {
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(shelf.name)
+                                Text("\(shelf.films.count) фильмов").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !shelf.feed.isEmpty {
+                                Button { reload(shelf) } label: { Image(systemName:"arrow.clockwise") }
+                                    .buttonStyle(.borderless)
+                                    .disabled(refreshJob != nil)
+                                    .accessibilityLabel("Обновить \(shelf.name)")
+                            }
+                        }
+                    }.onDelete(perform:library.removeShelves)
+                }
+            }
+            if !library.manualFilms.isEmpty {
+                Section("Добавлено по ссылке") {
+                    ForEach(library.manualFilms) { film in Text(film.title) }
+                        .onDelete(perform:library.removeManual)
+                }
+            }
+        }
+        .navigationTitle("Источники")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item:$form) { kind in
+            ImportEditor(isFilm:kind == .film, title:kind.title).environmentObject(library)
+        }
+        .onDisappear { refreshJob?.cancel() }
+    }
+
+    private func addExamples() {
+        do {
+            guard let url = Bundle.main.url(forResource:"example-catalog",withExtension:"json") else { throw ImportProblem.invalidCatalog }
+            let example = try CatalogImport.shelf(from:Data(contentsOf:url), at:URL(string:"https://www.openbeelden.nl/")!, name:"Открытое кино")
+            library.refresh(ImportedShelf(id:"sidex-examples",name:example.name,feed:"",films:example.films))
+            status = "В каталог добавлены два полных фильма из открытых источников."
+        } catch { status = error.localizedDescription }
+    }
+
+    private func reload(_ shelf: ImportedShelf) {
+        guard let url = SiteAddress.https(shelf.feed), refreshJob == nil else { return }
+        status = nil
+        refreshJob = Task {
+            defer { refreshJob = nil }
+            do {
+                let fresh = try await ExternalNetwork.loadCatalog(url,name:shelf.name)
+                guard !Task.isCancelled, library.shelves.contains(where:{ $0.id == shelf.id }) else { return }
+                library.refresh(fresh)
+                status = "Каталог обновлён."
+            } catch {
+                if !Task.isCancelled { status = "Не удалось обновить: \(error.localizedDescription)" }
+            }
+        }
+    }
+}
+
+private struct ImportEditor: View {
+    let isFilm: Bool
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: Library
+    @State private var name = ""
+    @State private var address = ""
+    @State private var region = ""
+    @State private var job: Task<Void,Never>?
+    @State private var failure: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(isFilm ? "Название фильма" : "Название каталога (необязательно)",text:$name)
+                    TextField(isFilm ? "https://…/film.mp4" : "https://…/catalog.json",text:$address)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if isFilm {
+                        Picker("Страна фильма",selection:$region) {
+                            Text("Выбрать страну").tag("")
+                            ForEach(CatalogImport.regions, id:\.code) { region in
+                                Text(region.name).tag(region.code)
+                            }
+                        }.pickerStyle(.navigationLink)
+                    }
+                } footer: {
+                    Text(isFilm ? "Вставь прямую HTTPS-ссылку на MP4 или HLS (.m3u8). Страницы сайтов и веб-плееры не подходят." : "Вставь HTTPS-ссылку на JSON-каталог SIDEX версии 1. Один каталог может содержать фильмы с разных серверов.")
+                }
+                if job != nil { ProgressView("Проверяем источник…") }
+                if let failure { Text(failure).foregroundStyle(.red).accessibilityLabel(failure) }
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) { Button("Отмена") { job?.cancel(); dismiss() } }
+                ToolbarItem(placement:.confirmationAction) {
+                    Button("Добавить") { submit() }
+                        .disabled(job != nil || address.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.onDisappear { job?.cancel() }
+    }
+
+    private func submit() {
+        guard job == nil else { return }
+        failure = nil
+        job = Task {
+            defer { job = nil }
+            do {
+                if isFilm {
+                    let film = try CatalogImport.movie(title:name, country:region, url:address)
+                    guard let url = film.urls.first else { throw ImportProblem.directLink }
+                    try await ExternalNetwork.verifyVideo(url)
+                    guard !Task.isCancelled else { return }
+                    library.update(film)
+                } else {
+                    guard let url = SiteAddress.https(address) else { throw ImportProblem.catalogLink }
+                    let catalog = try await ExternalNetwork.loadCatalog(url,name:name)
+                    guard !Task.isCancelled else { return }
+                    library.refresh(catalog)
+                }
+                dismiss()
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+}

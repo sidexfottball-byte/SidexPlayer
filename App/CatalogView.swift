@@ -38,7 +38,7 @@ struct CatalogView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack { Text("SIDEX  /  CINEMA").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName: "film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size: 38, weight: .heavy, design: .rounded))
-                    if library.loadError {
+                    if library.loadError && library.films.isEmpty {
                         Text("Не удалось открыть встроенный каталог. Переустанови приложение.").foregroundStyle(.secondary)
                     } else {
                         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -49,7 +49,7 @@ struct CatalogView: View {
                                     LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.center,endPoint:.bottom)
                                     VStack(alignment:.leading,spacing:4) {
                                         Text("В ФОКУСЕ").font(.caption2.bold()).tracking(2).foregroundStyle(mint)
-                                        Text(f.title).font(.title2.bold()); Text("\(f.year)  ·  \(f.minutes) мин  ·  \(f.genre)").font(.caption)
+                                        Text(f.title).font(.title2.bold()); Text(f.metadata).font(.caption)
                                     }.padding(16)
                                 }.clipShape(RoundedRectangle(cornerRadius:20)).frame(height:230)
                             }.buttonStyle(.plain)
@@ -75,8 +75,8 @@ struct CatalogView: View {
              .searchable(text:$query,prompt:"Название, страна или жанр")
              .toolbar {
                  ToolbarItem(placement: .navigationBarTrailing) {
-                     NavigationLink { SitesView() } label: { Label("Сайты", systemImage: "globe") }
-                         .accessibilityLabel("Сайты")
+                     NavigationLink { ImportsView() } label: { Label("Источники", systemImage: "plus.circle") }
+                         .accessibilityLabel("Источники")
                  }
              }
 
@@ -90,7 +90,7 @@ struct CatalogView: View {
                     Text(f.title).font(.headline).multilineTextAlignment(.leading)
                     if resume, let m = library.progress[f.id] {
                         ProgressView(value:m.fraction).tint(mint); Text("С \(WatchMark.stamp(m.time))").font(.caption).foregroundStyle(.secondary)
-                    } else { Text("\(f.year)  ·  \(f.minutes) мин  ·  \(f.genre)").font(.caption).foregroundStyle(.secondary) }
+                    } else { Text(f.metadata).font(.caption).foregroundStyle(.secondary) }
                 }; Spacer(); Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -112,7 +112,7 @@ private struct Detail: View {
                 Art(film:film).frame(height:220).clipShape(RoundedRectangle(cornerRadius:18))
                 Text(film.original.uppercased()).font(.caption2.monospaced().bold()).tracking(2).foregroundStyle(mint)
                 Text(film.title).font(.largeTitle.bold())
-                Text("\(film.year)  ·  \(film.country)  ·  \(film.minutes) мин").font(.subheadline).foregroundStyle(.secondary)
+                Text(film.detailMetadata).font(.subheadline).foregroundStyle(.secondary)
                 if film.ultraHD != nil {
                     Picker("Качество",selection:$prefer4K) { Text("Авто").tag(false); Text("Исходник 4K").tag(true) }.pickerStyle(.segmented)
                     Text(prefer4K ? "3840×2160. Больше трафика; при ошибке плеер попробует обычный поток." : "Качество потока подстроится под соединение. Исходник 4K доступен отдельно.").font(.caption).foregroundStyle(.secondary)
@@ -129,8 +129,8 @@ private struct Detail: View {
                 Divider()
                 Text("Об источнике").font(.headline)
                 Text(film.credit).font(.footnote).foregroundStyle(.secondary)
-                if let u = URL(string:film.sourcePage) { Link("Страница фильма ↗",destination:u).font(.subheadline) }
-                if let u = URL(string:film.licensePage) { Link("Условия использования ↗",destination:u).font(.subheadline) }
+                if let u = SiteAddress.https(film.sourcePage) { Link("Страница фильма ↗",destination:u).font(.subheadline) }
+                if let u = SiteAddress.https(film.licensePage) { Link("Условия использования ↗",destination:u).font(.subheadline) }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
         }.background(ink.ignoresSafeArea()).navigationBarTitleDisplayMode(.inline)
          .fullScreenCover(item:$play) { r in ScreeningView(film:film,resume:r.start,prefer4K:prefer4K).environmentObject(library) }
