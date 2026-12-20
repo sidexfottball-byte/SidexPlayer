@@ -28,11 +28,15 @@ enum StreamRoute {
     static func label(for url: URL, index: Int) -> String {
         if url.pathExtension.lowercased() == "m3u8" { return "Поток · авто (HLS)" }
         let name = url.lastPathComponent.lowercased()
-        if name.contains("2160p") { return "Исходник 4K · MP4" }
-        if name.contains("1080p") || name.hasSuffix("-1080.mp4") { return "Файл 1080p · MP4" }
-        if name.contains("720p") || name.hasSuffix("-720.mp4") { return "Файл 720p · MP4" }
-        if name.hasSuffix("-360.mp4") { return "Файл 360p · MP4" }
-        return "Файл издателя \(index + 1) · MP4"
+        let host = url.host?.lowercased() ?? ""
+        let suffix = host == "archive.org" ? " · Архив" : (host.hasSuffix(".archive.org") ? " · Прямой CDN" : "")
+        if name.contains("nasty old people") { return "Файл 576p · MP4" + suffix }
+        if name.hasSuffix("nastyoldpeoplefeaturefilm625_512kb.mp4") { return "Файл 240p · MP4" + suffix }
+        if name.contains("2160p") { return "Исходник 4K · MP4" + suffix }
+        if name.contains("1080p") || name.hasSuffix("-1080.mp4") { return "Файл 1080p · MP4" + suffix }
+        if name.contains("720p") || name.hasSuffix("-720.mp4") { return "Файл 720p · MP4" + suffix }
+        if name.hasSuffix("-360.mp4") { return "Файл 360p · MP4" + suffix }
+        return "Файл издателя \(index + 1) · MP4" + suffix
     }
 
     static func resumeTime(_ saved: Double, duration: Double) -> Double {

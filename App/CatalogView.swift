@@ -33,6 +33,7 @@ private struct CatalogPlayback: Identifiable {
     let id = UUID()
     let film: Film
     let time: Double
+    var localDebugURL: URL? = nil
 }
 
 struct CatalogView: View {
@@ -80,12 +81,16 @@ struct CatalogView: View {
              }
         }
         .fullScreenCover(item:$playback) { request in
-            ScreeningView(film:request.film,resume:request.time,prefer4K:false).environmentObject(library)
+            ScreeningView(film:request.film,resume:request.time,prefer4K:false,localDebugURL:request.localDebugURL).environmentObject(library)
         }
         .onAppear {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--sidex-autoplay-smoke"),
-               playback == nil, let first = library.films.first(where: { $0.isFeature }) { start(first) }
+            let args = ProcessInfo.processInfo.arguments
+            if playback == nil, let first = library.films.first(where:{ $0.isFeature }) {
+                if args.contains("--sidex-local-smoke"), let local = DebugVideo.localControl() {
+                    playback = CatalogPlayback(film:first,time:0,localDebugURL:local)
+                } else if args.contains("--sidex-autoplay-smoke") { start(first) }
+            }
             #endif
         }
     }

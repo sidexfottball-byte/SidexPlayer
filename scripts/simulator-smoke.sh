@@ -13,17 +13,17 @@ xcrun simctl io "$udid" screenshot "$dest/catalog.png"
 test -s "$dest/catalog.png"
 xcrun simctl terminate "$udid" studio.sidex.player
 
-# Optional network-dependent DEBUG probe via the same CatalogView.start route as the card button.
-if [ "${SIDEX_AUTOPLAY_SMOKE:-0}" = "1" ]; then
-  output="$dest/autoplay.txt"
-  printf '%s\n' 'INCONCLUSIVE: no native playback time observed within 40 seconds on this runner.' > "$output"
+# DEBUG-only controls, never substituted for a requested film in Release.
+probe_playback() {
+  local mode="$1" deadline="$2" marker="$3" output="$4"
+  printf '%s\n' "INCONCLUSIVE: no native playback time observed ($mode)." > "$output"
   if container="$(xcrun simctl get_app_container "$udid" studio.sidex.player data)" && [ -n "$container" ]; then
-    marker="$container/Library/Caches/sidex-autoplay-smoke.txt"
+    marker="$container/Library/Caches/$marker"
     rm -f -- "$marker"
-    if xcrun simctl launch "$udid" studio.sidex.player --sidex-autoplay-smoke; then
-      for _ in {1..20}; do
+    if xcrun simctl launch "$udid" studio.sidex.player "$mode"; then
+      for ((i=0;i<deadline;i++)); do
         if [ -s "$marker" ]; then
-          printf 'PASS: CatalogView.start opened AVPlayer and its playback time advanced.\n' > "$output"
+          printf 'PASS: native AVPlayer playback time advanced (%s).\n' "$mode" > "$output"
           cat "$marker" >> "$output"
           break
         fi
@@ -33,4 +33,8 @@ if [ "${SIDEX_AUTOPLAY_SMOKE:-0}" = "1" ]; then
     fi
   fi
   cat "$output"
+}
+if [ "${SIDEX_AUTOPLAY_SMOKE:-0}" = "1" ]; then
+  probe_playback '--sidex-local-smoke' 9 sidex-local-smoke.txt "$dest/local-playback.txt"
+  probe_playback '--sidex-autoplay-smoke' 24 sidex-autoplay-smoke.txt "$dest/autoplay.txt"
 fi

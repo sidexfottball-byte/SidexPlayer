@@ -33,5 +33,6 @@ jobs:
           path: |
             build/Simulator/catalog.png
             build/Simulator/autoplay.txt
+            build/Simulator/local-playback.txt
           if-no-files-found: error
           retention-days: 7

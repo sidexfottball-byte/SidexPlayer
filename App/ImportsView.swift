@@ -1,27 +1,53 @@
 import SwiftUI
 import Foundation
 
+struct MediaHTTPFailure: LocalizedError {
+    let status: Int
+    var errorDescription: String? {
+        switch status {
+        case 401,403: return "доступ к видео закрыт сервером (HTTP \(status))."
+        case 404,410: return "видеофайл отсутствует (HTTP \(status))."
+        default: return "сервер видео ответил HTTP \(status)."
+        }
+    }
+}
+
+struct MediaOrigin {
+    let url: URL
+    let supportsRanges: Bool
+}
+
 enum ExternalNetwork {
     static func verifyVideo(_ url: URL) async throws {
-        let (body, mime) = try await request(url, limit: 4096, partial: true)
-        try DirectSource.validatePrefix(body, mimeType:mime)
+        _ = try await resolveVideo(url)
+    }
+
+    static func resolveVideo(_ url: URL) async throws -> MediaOrigin {
+        let (body,response) = try await request(url,limit:4096,partial:true)
+        try DirectSource.validatePrefix(body,mimeType:response.mimeType)
+        guard let canonical = response.url, canonical.scheme == "https" else { throw ImportProblem.offline }
+        return MediaOrigin(url:canonical,supportsRanges:response.statusCode == 206)
     }
 
     static func loadCatalog(_ url: URL, name: String) async throws -> ImportedShelf {
-        let (body, mime) = try await request(url, limit: 256 * 1024, partial: false)
-        if mime?.lowercased().contains("html") == true { throw ImportProblem.invalidCatalog }
-        do { return try CatalogImport.shelf(from:body, at:url, name:name) }
+        let (body,response) = try await request(url,limit:256 * 1024,partial:false)
+        if response.mimeType?.lowercased().contains("html") == true { throw ImportProblem.invalidCatalog }
+        do { return try CatalogImport.shelf(from:body,at:url,name:name) }
         catch is DecodingError { throw ImportProblem.invalidCatalog }
     }
 
-    private static func request(_ url: URL, limit: Int, partial: Bool) async throws -> (Data, String?) {
-        var request = URLRequest(url:url, cachePolicy:.reloadIgnoringLocalCacheData, timeoutInterval:12)
-        request.setValue(partial ? "video/mp4, application/vnd.apple.mpegurl, */*" : "application/json, */*", forHTTPHeaderField:"Accept")
-        if partial && url.pathExtension.lowercased() == "mp4" { request.setValue("bytes=0-4095", forHTTPHeaderField:"Range") }
-        let (stream, raw) = try await URLSession.shared.bytes(for:request)
+    private static func request(_ url: URL, limit: Int, partial: Bool) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:14)
+        request.setValue(partial ? "video/mp4, application/vnd.apple.mpegurl, */*" : "application/json, */*",forHTTPHeaderField:"Accept")
+        if partial && url.pathExtension.lowercased() == "mp4" {
+            request.setValue("bytes=0-4095",forHTTPHeaderField:"Range")
+            request.setValue("identity",forHTTPHeaderField:"Accept-Encoding")
+        }
+        let (stream,raw) = try await URLSession.shared.bytes(for:request)
         defer { stream.task.cancel() }
-        guard let response = raw as? HTTPURLResponse,
-              (200..<300).contains(response.statusCode), response.url?.scheme == "https" else { throw ImportProblem.offline }
+        guard let response = raw as? HTTPURLResponse else { throw ImportProblem.offline }
+        guard (200..<300).contains(response.statusCode) else { throw MediaHTTPFailure(status:response.statusCode) }
+        guard response.url?.scheme == "https" else { throw URLError(.appTransportSecurityRequiresSecureConnection) }
         if !partial && raw.expectedContentLength > Int64(limit) { throw ImportProblem.tooLarge }
         var body = Data()
         for try await byte in stream {
@@ -32,7 +58,7 @@ enum ExternalNetwork {
             body.append(byte)
             if partial && body.count == limit { break }
         }
-        return (body,response.mimeType)
+        return (body,response)
     }
 }
 

@@ -15,6 +15,7 @@
     "sourcePage": "https://www.kumanpictures.com/pendatang",
     "licensePage": "https://commons.wikimedia.org/wiki/File:PENDATANG_(2023)_full_movie.webm",
     "sources": [
+      "https://ia601804.us.archive.org/17/items/ytsave-you-tube-media-y-i-50-aw-tdpi-u-pendatang-2023-full-movie-001-1080p/YTSave_YouTube_Media_yI50AwTDpiU_PENDATANG-2023-full-movie_001_1080p.mp4",
       "https://archive.org/download/ytsave-you-tube-media-y-i-50-aw-tdpi-u-pendatang-2023-full-movie-001-1080p/YTSave_YouTube_Media_yI50AwTDpiU_PENDATANG-2023-full-movie_001_1080p.mp4"
     ]
   },
@@ -33,7 +34,9 @@
     "icon": "music.note",
     "poster": "SitaArt",
     "sources": [
+      "https://dn720802.ca.archive.org/0/items/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4",
       "https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4",
+      "https://dn720802.ca.archive.org/0/items/Sita_Sings_the_Blues/Sita_Sings_the_Blues_1080p.mp4",
       "https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_1080p.mp4"
     ],
     "runtimeSeconds": 4891,
@@ -54,6 +57,7 @@
     "sourcePage": "https://archive.org/details/StarWreckInThePirkining",
     "licensePage": "https://wiki.creativecommons.org/wiki/Star_Wreck",
     "sources": [
+      "https://dn601203.us.archive.org/0/items/StarWreckInThePirkining/StarWreck_512kb.mp4",
       "https://archive.org/download/StarWreckInThePirkining/StarWreck_512kb.mp4"
     ],
     "icon": "sparkles"
@@ -67,14 +71,16 @@
     "year": 2009,
     "minutes": 84,
     "runtimeSeconds": 5065,
-    "nativeHeight": 576,
+    "nativeHeight": 240,
     "blurb": "Молодая сиделка ухаживает за четырьмя пожилыми людьми. Соседи меняют её представление о том, что важнее в жизни.",
-    "credit": "Ханна Шёльд и RåFILM. Автор разрешила свободное некоммерческое распространение под CC BY-NC-SA. Основной файл 576p; запасной 240p.",
+    "credit": "Ханна Шёльд и RåFILM. Автор разрешила свободное некоммерческое распространение под CC BY-NC-SA. Сначала облегчённый файл 240p с быстрым стартом, второй вариант — 576p.",
     "sourcePage": "https://creativecommons.org/2009/10/14/new-cc-licensed-feature-length-films-from-sweden-italy/",
     "licensePage": "https://creativecommons.org/licenses/by-nc-sa/2.5/se/",
     "sources": [
-      "https://archive.org/download/nasty-old-people/Nasty%20Old%20People.mp4",
-      "https://archive.org/download/VisionOntv-NastyOldPeopleFeatureFilm625-3/VisionOntv-NastyOldPeopleFeatureFilm625_512kb.mp4"
+      "https://dn601206.us.archive.org/0/items/VisionOntv-NastyOldPeopleFeatureFilm625-3/VisionOntv-NastyOldPeopleFeatureFilm625_512kb.mp4",
+      "https://archive.org/download/VisionOntv-NastyOldPeopleFeatureFilm625-3/VisionOntv-NastyOldPeopleFeatureFilm625_512kb.mp4",
+      "https://ia801001.us.archive.org/20/items/nasty-old-people/Nasty%20Old%20People.mp4",
+      "https://archive.org/download/nasty-old-people/Nasty%20Old%20People.mp4"
     ],
     "icon": "theatermasks"
   },
@@ -112,7 +118,9 @@
     "sourcePage": "https://ninapaley.com/2019/01/24/seder-masochism-now-free-online/",
     "licensePage": "https://creativecommons.org/publicdomain/zero/1.0/",
     "sources": [
+      "https://dn710700.ca.archive.org/0/items/sedermasochism/Seder-Masochism-final-05-18_4K_720p.mp4",
       "https://archive.org/download/sedermasochism/Seder-Masochism-final-05-18_4K_720p.mp4",
+      "https://dn601206.us.archive.org/0/items/sedermasochism/Seder-Masochism-final-05-18_4K.mp4",
       "https://archive.org/download/sedermasochism/Seder-Masochism-final-05-18_4K.mp4"
     ],
     "icon": "music.note"

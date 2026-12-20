@@ -34,9 +34,9 @@ for film in examples['movies']:
         hosts.add(url.hostname)
 assert len(hosts) == 2
 assert 'App/Resources/example-catalog.json' in source
-assert 'MARKETING_VERSION=0.5.0' in source
+assert 'MARKETING_VERSION=0.5.1' in source
 assert not (root/'App/Sites.swift').exists() and not (root/'App/FilmRise.swift').exists()
-print('Validated two independent example providers, native imports, and v0.5 packaging.')
+print('Validated two independent example providers, native imports, and v0.5.1 packaging.')
 
 features = [f for f in rows if f.get('runtimeSeconds',0) >= 2400]
 shorts = [f for f in rows if 0 < f.get('runtimeSeconds',0) < 2400]
@@ -50,7 +50,19 @@ assert 'ScreeningView(film:request.film,resume:request.time' in catalog_view
 assert 'Полнометражные' in catalog_view and 'Короткометражки' in catalog_view
 player = (root/'App/Player.swift').read_text()
 assert '.onAppear' in player and 'screening.start(urls:choices' in player.replace('urls: choices','urls:choices')
-assert 'if wantsPlay { player.play() }' in player
+assert 'player.play()' in player and 'playImmediately(atRate:1)' in player and 'AVPlayerViewController' in player
+assert 'if source.isFileURL || !probeUnverified' in player
+assert 'начал воспроизведение за 24 сек.' in player and 'старт' in player.lower()
 assert not any(x in (root/'App/SidexPlayerApp.swift').read_text() for x in ('DiscoverView','TabView','Safari'))
 assert not any((root/'App'/x).exists() for x in ('DiscoverView.swift','Storefront.swift','Sites.swift'))
 print(f'{len(features)} full films + {len(shorts)} shorts; direct native watch button, AVPlayer auto-start and catalog groups wired.')
+
+import base64
+proof = re.search(r'Data\(base64Encoded: """\n([A-Za-z0-9+/=\n]+)\n"""',player)
+assert proof and base64.b64decode(proof.group(1).replace('\n',''),validate=True)[4:8] == b'ftyp'
+assert '#if DEBUG\nenum DebugVideo' in player
+assert "probe_playback '--sidex-local-smoke'" in (root/'scripts/simulator-smoke.sh').read_text()
+pend = next(f for f in features if f['id'] == 'pendatang')
+assert urlparse(pend['sources'][0]).hostname.endswith('.archive.org')
+assert urlparse(pend['sources'][1]).hostname == 'archive.org'
+print('Native surface and watchdog, Debug-only local MP4, direct CDN plus published Archive fallback checked.')
