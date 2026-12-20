@@ -1,134 +1,43 @@
-name: Build IPA
+name: MusicKit test IPA
 
 on:
   push:
+    branches: ['qa/sidex-musickit']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/qa/sidex-musickit'
     runs-on: macos-26
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Build (unsigned)
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Compile for iPhone
         run: |
-          xcodebuild -project SidexPlayer.xcodeproj \
-            -scheme SidexPlayer \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+          set -o pipefail
+          xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.${{ github.run_number }} \
-            build 2>&1 | tee build.log | tail -n 60
-
-      - name: Show compile errors
-        if: failure()
-        run: grep -n -A3 "error:" build.log | head -n 200 || true
-
-      - name: Package IPA
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" MARKETING_VERSION="1.${{ github.run_number }}" \
+            build 2>&1 | tee build.log
+      - name: Verify and package
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/SidexPlayer.app Payload/
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/SidexPlayer.app/Info.plist
-          zip -qry SidexPlayer-${{ github.run_number }}.ipa Payload
-          ls Payload/SidexPlayer.app/PlugIns || true
-          ls -lh SidexPlayer-*.ipa
-
+          set -eu
+          app=build/Build/Products/Release-iphoneos/SidexPlayer.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = com.sidex.player
+          /usr/libexec/PlistBuddy -c 'Print NSAppleMusicUsageDescription' "$app/Info.plist"
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry SidexPlayer-MusicKit-test.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SidexPlayer-ipa
-          path: SidexPlayer-*.ipa
-
-      - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: SidexPlayer build ${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          make_latest: true
-          files: SidexPlayer-${{ github.run_number }}.ipa
-
-  screenshots:
-    needs: build
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Probe online APIs
-        run: |
-          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer" "https://api.alquran.cloud/v1/surah/1/editions/quran-uthmani,ru.kuliev" "https://lrclib.net/api/search?track_name=Numb&artist_name=Linkin%20Park" "https://api.aladhan.com/v1/calendarByCity/2026/12?city=Tashkent&country=Uzbekistan"; do
-            echo "== $u"; curl -sSL -m 30 "$u" | head -c 700; echo
-          done
-
-      - name: Build for simulator
-        run: |
-          xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 20
-
-      - name: Take screenshots
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          d = json.load(sys.stdin)["devices"]
-          devs = [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
-          pro = [x for x in devs if "Pro" in x["name"] and "Max" not in x["name"]]
-          print((pro or devs)[-1]["udid"])')
-          echo "Simulator: $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryLevel 100 --cellularBars 4 || true
-          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/SidexPlayer.app
-          mkdir -p shots
-          shot() {
-            name=$1; shift
-            xcrun simctl terminate "$UDID" com.sidex.player || true
-            xcrun simctl launch "$UDID" com.sidex.player -demo YES "$@"
-            sleep 10
-            xcrun simctl io "$UDID" screenshot "shots/$name.png"
-          }
-          shot 1_library -tab 0
-          shot 2_playlists -tab 1
-          shot 3_quran -tab 2
-          shot 4_online -tab 3
-          shot 5_record -tab 4
-          shot 6_player -tab 0 -nowplaying YES
-          shot 7_quran_text -tab 0 -nowplaying YES -demoTrack 2 -showtext YES
-          shot 8_eq -tab 0 -nowplaying YES -eq YES
-          shot 9_cover_ab -tab 0 -nowplaying YES -demoArt YES -demoLoop YES
-          shot 10_prayer -tab 2 -prayer YES
-          shot 11_dark_library -tab 0 -appTheme dark
-          shot 12_dark_playlists -tab 1 -appTheme dark
-          shot 13_dark_record -tab 4 -appTheme dark
-          xcrun simctl terminate "$UDID" com.sidex.player || true
-          xcrun simctl launch "$UDID" com.sidex.player
-          sleep 5
-          xcrun simctl io "$UDID" screenshot shots/0_empty.png
-          ls -l shots
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: shots
-
-      - name: Attach screenshots to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          files: shots/*.png
+          name: SidexPlayer-MusicKit-test
+          path: SidexPlayer-MusicKit-test.ipa
+          if-no-files-found: error

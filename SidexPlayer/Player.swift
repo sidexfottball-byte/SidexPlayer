@@ -333,6 +333,7 @@ final class Player: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
+        SidexApplePlayback.yieldToLocalPlayback()
         configureSession()
         player.playImmediately(atRate: rate)
         isPlaying = true

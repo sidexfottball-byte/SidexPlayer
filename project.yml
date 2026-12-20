@@ -41,6 +41,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        NSAppleMusicUsageDescription: "SidexPlayer использует доступ к Apple Music, чтобы искать и воспроизводить музыку по вашему запросу."
         NSMicrophoneUsageDescription: "Микрофон нужен, чтобы записывать голосовые."
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:

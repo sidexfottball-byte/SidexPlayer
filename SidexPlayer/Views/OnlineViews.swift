@@ -153,11 +153,17 @@ struct OnlineMusicView: View {
     @EnvironmentObject var audius: AudiusService
     @EnvironmentObject var player: Player
     @State private var search = ""
+    @State private var showAppleMusic = false
 
     var body: some View {
         NavigationStack {
             List {
                 ScreenHeader(title: "Онлайн", subtitle: audius.query.isEmpty ? "В тренде на Audius" : "Найдено: \(audius.tracks.count)")
+
+                Button { showAppleMusic = true } label: {
+                    Label("Apple Music", systemImage: "music.note")
+                }
+                .glassRow()
 
                 ForEach(audius.tracks) { t in
                     HStack(spacing: 8) {
@@ -176,6 +182,7 @@ struct OnlineMusicView: View {
                 }
             }
             .brandedList()
+            .sheet(isPresented: $showAppleMusic) { AppleMusicView() }
             .searchable(text: $search, prompt: "Артист или трек")
             .onSubmit(of: .search) { Task { await audius.search(search) } }
             .onChange(of: search) { text in
