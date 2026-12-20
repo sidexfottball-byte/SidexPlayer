@@ -373,6 +373,8 @@ private struct NativeVideoSurface: UIViewControllerRepresentable {
         }
 #endif
         controller.player = player
+        controller.allowsPictureInPicturePlayback = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
         controller.showsPlaybackControls = true
         return controller
     }

@@ -178,3 +178,25 @@ t.fire('ended'); assert.ok(t.video.paused);
 t.video.paused=false; t.fire('play'); assert.ok(t.video.paused);
 t.fire('touchstart'); t.video.paused=false; t.fire('play'); assert.ok(!t.video.paused);
 console.log('PASS SIDEX transport: seek, speed, recovery, sleep and autoplay');
+const auto = fixture();
+let entries = 0;
+Object.assign(auto.video,{readyState:4,webkitSupportsPresentationMode:m=>m==='picture-in-picture',
+    webkitSetPresentationMode:m=>{assert.equal(m,'picture-in-picture');entries++}});
+auto.fire('playing');
+const phase = auto.window.sidexTransport;
+auto.document.hidden = true;
+auto.fire('visibilitychange');
+phase('background');
+assert.equal(entries,1);
+auto.document.hidden = false;
+auto.fire('visibilitychange');
+for (const [k,v] of Object.entries({paused:true,ended:true,muted:true,readyState:1,
+    webkitDisplayingFullscreen:true,webkitCurrentPlaybackTargetIsWireless:true,
+    webkitPresentationMode:'picture-in-picture',disablePictureInPicture:true,isConnected:false})) {
+    const orig = auto.video[k]; auto.video[k]=v;
+    phase('background'); assert.equal(entries,1,k); auto.video[k]=orig;
+}
+phase('background'); assert.equal(entries,2);
+phase('foreground'); phase('background'); assert.equal(entries,3);
+phase('foreground'); auto.video.paused=true; phase('pip'); assert.equal(entries,4);
+console.log('PASS PiP: lifecycle deduplication, pause, disconnect, AirPlay, manual fallback');

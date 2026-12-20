@@ -498,7 +498,38 @@ private enum WilyDisplayReason: String {
           rest();
         }
       }, true);
+      // WebKit can deliver visibilitychange and the scene callback in either order.
+      let requestedPiP = false;
+      const enterPiP = automatic => {
+        const v = current;
+        if (!v?.isConnected || v.ended || v.disablePictureInPicture) return false;
+        if (v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === v) return true;
+        if (automatic && (requestedPiP || v.paused || v.muted || v.readyState < 2 ||
+            v.webkitDisplayingFullscreen || v.webkitPresentationMode === 'fullscreen' ||
+            v.webkitCurrentPlaybackTargetIsWireless || v.remote?.state === 'connected')) return false;
+        requestedPiP = true;
+        try {
+          if (v.webkitSupportsPresentationMode?.('picture-in-picture')) {
+            v.webkitSetPresentationMode('picture-in-picture'); return true;
+          }
+          if (v.requestPictureInPicture) {
+            v.requestPictureInPicture().catch(()=>{
+              requestedPiP = false;
+              if (!automatic) notice('pipFailed');
+            });
+            return true;
+          }
+        } catch (_) {}
+        requestedPiP = false;
+        return false;
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) enterPiP(true);
+        else requestedPiP = false;
+      }, true);
       window.sidexTransport = (action, n = 0) => {
+        if (action === 'background') return enterPiP(true);
+        if (action === 'foreground') { requestedPiP = false; return true; }
         if (action === 'normal') { releaseSpeed(); return true; }
         if (action === 'timer') {
           clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = n === -1;
@@ -516,22 +547,14 @@ private enum WilyDisplayReason: String {
         if (action === 'fast' && !v.paused && !boosted) {
           savedSpeed = v.playbackRate; boosted = v; v.playbackRate = 2; return true;
         }
-        if (action === 'pip') {
-          try {
-            if (v.webkitSupportsPresentationMode?.('picture-in-picture')) {
-              v.webkitSetPresentationMode('picture-in-picture'); return true;
-            }
-            if (v.requestPictureInPicture) {
-              v.requestPictureInPicture().catch(()=>notice('pipFailed')); return true;
-            }
-          } catch (_) {}
-        }
+        if (action === 'pip') return enterPiP(false);
         return false;
       };
       const controls = () => {
         const session = window.navigator?.mediaSession;
         if (!session) return;
         const actions = {
+          enterpictureinpicture:()=>enterPiP(true),
           play:()=>current?.play().catch(()=>{}), pause:()=>current?.pause(),
           seekbackward:()=>seek(-10), seekforward:()=>seek(10),
           seekto:info=>{ if (current && Number.isFinite(info.seekTime)) seek(info.seekTime-current.currentTime); }
@@ -552,7 +575,7 @@ private enum WilyDisplayReason: String {
         if (!full && (video.muted || video.videoWidth < video.videoHeight ||
             (Number.isFinite(video.duration) && video.duration < 180))) return;
         const changed = current !== video;
-        if (changed) { releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
+        if (changed) { requestedPiP = false; releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
         current = video; clearTimeout(checkTimer); checkTimer = null;
         if (!changed && reported) return;
         controls(); send(true);
@@ -586,7 +609,10 @@ private enum WilyDisplayReason: String {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
           if (type === 'pause') { releaseSpeed(); stalled = false; clearTimeout(retryJob); }
-          if (type === 'webkitpresentationmodechanged') updateInlineLayout();
+          if (type === 'webkitpresentationmodechanged') {
+            updateInlineLayout();
+            if (current.webkitPresentationMode === 'inline') requestedPiP = false;
+          }
           scheduleSize();
           if (type === 'webkitendfullscreen') stop();
           else if (type === 'pause') {
@@ -1030,6 +1056,8 @@ private extension Notification.Name {
         } else if value == "pipFailed" { show("Мини-плеер недоступен","pip") }
     }
     func phase(_ phase:ScenePhase) {
+        if active && phase == .background { send("background") }
+        if phase == .active { send("foreground") }
         if phase != .active { finishSpeed(); restoreBrightness() }
         else if let deadline, Date() >= deadline { send("pause"); notice("sleep") }
     }
