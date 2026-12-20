@@ -6,6 +6,14 @@ import Foundation
         let all = try Catalog.read(Data(contentsOf:URL(fileURLWithPath:path)))
         precondition(all.filter { $0.series == nil }.count >= 15)
         precondition(all.filter { $0.episode != nil }.count >= 12)
+        let live = #"{"id":10026,"type":{"value":"TV"},"name":{"main":"Такопи"},"episodes":[{"ordinal":1,"duration":2268,"hls_1080":"https://media.example.org/1.m3u8?x=1","hls_720":"https://media.example.org/2.m3u8","hls_480":"http://media.example.org/3.m3u8"}]}"#
+        let release = try JSONDecoder().decode(Release.self,from:Data(live.utf8))
+        let joined = release.videos(local:all)
+        precondition(joined.count == 1 && joined[0].heights == [1080,720,1080,480])
+        precondition(joined[0].voiceCount == 2 && joined[0].urls.first?.query == "x=1")
+        let blocked = live.replacingOccurrences(of:"\"id\":10026",with:"\"id\":10026,\"is_blocked_by_geo\":true")
+        let hidden = try JSONDecoder().decode(Release.self,from:Data(blocked.utf8))
+        precondition(hidden.videos(local:all).isEmpty)
         var spider = all.first { $0.original == "Spider-Man" }!
         precondition(spider.playbackMirrors.count == 2 && spider.heights == [384])
         spider.mirrors = ["https://bad.example.org/0/items/chelovek-pauk-2002-divx-rus/VideoOut.mp4","https://dn600204.us.archive.org/0/items/different.mp4"]

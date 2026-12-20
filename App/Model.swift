@@ -271,3 +271,62 @@ extension Film {
         [year > 0 ? String(year) : nil, country, timeLabel].compactMap { $0 }.joined(separator:"  ·  ")
     }
 }
+
+struct Release: Decodable, Identifiable {
+    struct Name: Decodable { let main: String; let english: String? }
+    struct Kind: Decodable { let value: String }
+    struct Art: Decodable { let src: String?; let thumbnail: String? }
+    struct Episode: Decodable {
+        let ordinal: Double
+        let name: String?
+        let duration: Int?
+        let hls_1080, hls_720, hls_480: String?
+    }
+    let id: Int
+    let name: Name
+    let type: Kind
+    let year: Int?
+    let poster: Art?
+    let description: String?
+    let episodes: [Episode]?
+    let is_blocked_by_geo, is_blocked_by_copyrights: Bool?
+    var available: Bool { is_blocked_by_geo != true && is_blocked_by_copyrights != true }
+    var movie: Bool { type.value == "MOVIE" }
+    var image: URL? {
+        guard let path = poster?.thumbnail ?? poster?.src, path.hasPrefix("/storage/") else { return nil }
+        return URL(string:"https://aniliberty.top" + path)
+    }
+    func videos(local: [Film]) -> [Film] {
+        guard available else { return [] }
+        return (episodes ?? []).sorted { $0.ordinal < $1.ordinal }.compactMap { ep -> Film? in
+            let variants: [(Int,String?)] = [(1080,ep.hls_1080),(720,ep.hls_720),(480,ep.hls_480)]
+            let streams = variants.compactMap { pair -> (Int,String)? in
+                guard let raw = pair.1, let url = DirectSource.parse(raw), url.pathExtension == "m3u8" else { return nil }
+                return (pair.0,url.absoluteString)
+            }
+            guard !streams.isEmpty, (0...100000).contains(ep.ordinal) else { return nil }
+            let number = Int(ep.ordinal)
+            let label = Double(number) == ep.ordinal ? String(number) : String(ep.ordinal)
+            let standalone = movie && episodes?.count == 1
+            var links = streams.map { $0.1 }
+            var sizes = streams.map { $0.0 }
+            var voices = links.map { _ in "AniLiberty" }
+            var key = "live:\(id):\(label)"
+            if id == 10026, Double(number) == ep.ordinal,
+               let match = local.first(where:{ $0.id.hasSuffix(":rus4-3-\(number)") && $0.sourcePage == "https://archive.org/details/takopii-no-genzai-01-topaz-hdr" }),
+               let heights = match.heights, heights.count == match.sources.count {
+                key = match.id
+                links += match.sources
+                sizes += heights
+                voices += match.sources.map { _ in "Русская · Архив" }
+            }
+            return Film(id:key,title:standalone ? name.main : "\(name.main) · \(label)",
+                        original:name.english ?? name.main,genre:"Аниме",country:"",blurb:description ?? "",
+                        credit:"AniLiberty",sourcePage:"",licensePage:"",icon:"play.tv",year:year ?? 0,
+                        minutes:(ep.duration ?? 0)/60,sources:links,poster:image?.absoluteString,ultraHD:nil,
+                        runtimeSeconds:ep.duration,voices:voices,heights:sizes,series:standalone ? nil : name.main,
+                        season:standalone ? nil : 1,episode:standalone ? nil : number)
+        }
+    }
+}
+

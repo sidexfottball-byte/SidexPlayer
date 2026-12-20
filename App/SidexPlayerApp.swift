@@ -5,7 +5,7 @@ struct SidexPlayerApp: App {
     @StateObject private var library = Library()
     var body: some Scene {
         WindowGroup {
-            CatalogView().environmentObject(library).preferredColorScheme(.dark).tint(.mint)
+            CinemaRoot().environmentObject(library).preferredColorScheme(.dark)
         }
     }
 }

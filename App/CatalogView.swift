@@ -68,7 +68,7 @@ struct CatalogView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:22) {
-                    HStack { Text("SIDEX  /  CINEMA  ·  0.5.5").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                    HStack { Text("SIDEX  /  CINEMA  ·  0.6.0").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.fetching && library.films.isEmpty {
                         ProgressView("Загружаем фильмы…")
@@ -141,6 +141,18 @@ struct CatalogView: View {
         }
 #if DEBUG && targetEnvironment(simulator)
         .task {
+            if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "online" {
+                do {
+                    let info = try await Online.detail(10026)
+                    guard let f = info.videos(local:library.films).first, f.voiceCount == 2,
+                          f.heights == [1080,720,480,1080,480] else { throw ImportProblem.invalidCatalog }
+                    start(f)
+                } catch {
+                    let file = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")
+                    try? ("FAIL online " + error.localizedDescription).write(to:file,atomically:true,encoding:.utf8)
+                }
+                return
+            }
             let tests = ["spider":"Spider-Man","cinema":"Emesis Blue","fullhd":"Pitch Black","anime":"Gunsmith Cats","postal":"Postal"]
             if let target = tests[ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] ?? ""] {
                 guard library.films.count >= 55, let first = library.films.first(where:{ $0.original == target }) else {

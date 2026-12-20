@@ -117,6 +117,17 @@ import UIKit
         }
         if !probeUnverified || !mirrors.isEmpty {
             install(source,generation:token)
+            if mirrors.isEmpty && sources.count == 1 && source.host == "archive.org" {
+                loadJob = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds:3_000_000_000)
+                    guard !Task.isCancelled, self?.item?.status == .unknown,
+                          let alternatives = try? await ArchiveServers.lookup(source),
+                          !alternatives.isEmpty, !Task.isCancelled, let self,
+                          self.generation == token, self.item?.status == .unknown else { return }
+                    self.mirrors = [source] + alternatives
+                    self.canSwitchServer = true
+                }
+            }
             return
         }
         monitor = Task { [weak self] in
@@ -376,6 +387,34 @@ struct ScreeningView: View {
     let prefer4K: Bool
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
+    @State private var resolved: Film?
+    private var needsLookup: Bool {
+        film.sourcePage == "https://archive.org/details/takopii-no-genzai-01-topaz-hdr" && film.episode != nil
+    }
+    var body: some View {
+        if let ready = resolved ?? (needsLookup ? nil : film) {
+            NativeScreen(film:ready,resume:resume,prefer4K:prefer4K)
+        } else {
+            VStack(spacing:18) {
+                ProgressView("Получаем озвучки…")
+                Button("Смотреть из архива") { resolved = film }
+                Button("Закрыть") { dismiss() }
+            }.task {
+                let info = try? await Online.detail(10026)
+                if !Task.isCancelled && resolved == nil {
+                    resolved = info?.videos(local:library.films).first(where:{ $0.id == film.id }) ?? film
+                }
+            }
+        }
+    }
+}
+
+private struct NativeScreen: View {
+    let film: Film
+    let resume: Double
+    let prefer4K: Bool
+    @EnvironmentObject private var library: Library
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var screening = Screening()
     private var choices: [URL] { film.playbackURLs(prefer4K:prefer4K) }
@@ -614,6 +653,9 @@ extension Screening {
         let steps: [(source:Int, height:Int, duration:Double)]
         let midpoint: Double
         switch fixture {
+        case "online":
+            steps = [(0,1080,2267),(0,1080,2267),(1,720,2267),(3,1080,2267)]
+            midpoint = 420
         case "spider":
             steps = [(0,384,7273),(0,384,7273)]
             midpoint = 3600
@@ -664,7 +706,7 @@ extension Screening {
                       player.timeControlStatus == .playing, !waiting,
                       now >= target - 1, now < target + 40 else { continue }
                 if let first = anchor, now - first >= 1.5 {
-                    if ["spider","cinema","fullhd","anime","postal"].contains(fixture) {
+                    if ["online","spider","cinema","fullhd","anime","postal"].contains(fixture) {
                         guard current.tracks.contains(where:{ $0.isEnabled && $0.assetTrack?.mediaType == .audio }) else {
                             record("FAIL audio"); return
                         }

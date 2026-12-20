@@ -20,7 +20,7 @@ check_playback() {
 local fixture="$1"
 rm -f "$result"
 local input="$fixture"
-if [[ "$fixture" != spider && "$fixture" != cinema && "$fixture" != fullhd && "$fixture" != anime && "$fixture" != postal ]]; then input="$(cat "Tests/$fixture.json")"; fi
+if [[ "$fixture" != online && "$fixture" != spider && "$fixture" != cinema && "$fixture" != fullhd && "$fixture" != anime && "$fixture" != postal ]]; then input="$(cat "Tests/$fixture.json")"; fi
 SIMCTL_CHILD_SIDEX_TEST_FEED="$input" xcrun simctl launch "$udid" studio.sidex.player
 for attempt in {1..250}; do
     if test -s "$result"; then
@@ -38,6 +38,7 @@ return 1
 }
 
 failed=0
+check_playback online || failed=1
 check_playback spider || failed=1
 check_playback fullhd || failed=1
 check_playback anime || failed=1
