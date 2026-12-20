@@ -65,11 +65,27 @@ private struct CinemaIntro: View {
     }
 }
 
+private struct WilyDisplayControlTiming: Equatable {
+    let landscape: Bool
+    let controlsAvailable: Bool
+    let playing: Bool
+    let pinned: Bool
+    let reveal: UInt
+
+    var canAutoHide: Bool { landscape && controlsAvailable && playing && !pinned }
+    func showsButton(_ revealed: Bool) -> Bool {
+        landscape && controlsAvailable && (revealed || !canAutoHide)
+    }
+}
+
 struct PlayerHome: View {
     @EnvironmentObject private var library: Library
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chooseDisplay = false
     @State private var showDisplayGeometry = false
+    @State private var displayControlsRevealed = true
     @State private var displayGeometry = ""
     @State private var intro = true
     @StateObject private var client = WilyClient()
@@ -100,13 +116,19 @@ struct PlayerHome: View {
             }
             if intro { CinemaIntro().transition(.opacity).allowsHitTesting(false) }
         }
-        // The app's entry stays at the lower centre, clear of Wily's gear and
-        // the iPhone's cutout. Its visibility does not depend on a media event.
+        // A transparent overlay only positions the native button; the tap
+        // that reveals it is simultaneous on WKWebView, not intercepted here.
         .overlay(alignment:.bottom) {
             GeometryReader { geometry in
-                if geometry.size.width > geometry.size.height && !intro && !client.libraryVisible {
-                    VStack {
-                        Spacer(minLength:0)
+                let timing = WilyDisplayControlTiming(
+                    landscape:geometry.size.width > geometry.size.height,
+                    controlsAvailable:!intro && !client.libraryVisible,
+                    playing:client.playing,
+                    pinned:voiceOver || chooseDisplay || showDisplayGeometry,
+                    reveal:client.displayReveal)
+                ZStack(alignment:.bottom) {
+                    Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+                    if timing.showsButton(displayControlsRevealed) {
                         Button { chooseDisplay = true } label: {
                             Label("Размер SIDEX",systemImage:"arrow.up.left.and.arrow.down.right")
                                 .font(.caption.weight(.semibold))
@@ -118,8 +140,19 @@ struct PlayerHome: View {
                         }.buttonStyle(.plain)
                          .accessibilityIdentifier("wily-sidex-display")
                          .accessibilityValue(client.displayMode?.label ?? "Диагностика")
-                         .frame(maxWidth:.infinity)
-                    }.padding(.bottom,max(6,geometry.safeAreaInsets.bottom + 5))
+                         .padding(.bottom,max(6,geometry.safeAreaInsets.bottom + 5))
+                         .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration:0.18),value:displayControlsRevealed)
+                .task(id:timing) {
+                    guard !Task.isCancelled else { return }
+                    displayControlsRevealed = true
+                    guard timing.canAutoHide else { return }
+                    do { try await Task.sleep(nanoseconds:3_500_000_000) }
+                    catch { return }
+                    guard !Task.isCancelled else { return }
+                    displayControlsRevealed = false
                 }
             }
         }
@@ -251,7 +284,7 @@ private enum WilyDisplayReason: String {
     }
 }
 
-@MainActor private final class WilyClient: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+@MainActor private final class WilyClient: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
     let web: WilyWebView
     private let home = URL(string:"https://wily-app.com/")!
     @Published var busy = true
@@ -262,6 +295,7 @@ private enum WilyDisplayReason: String {
     @Published private(set) var displayReason: WilyDisplayReason? = .waiting
     @Published private(set) var displayShift = 0
     @Published private(set) var unavailableDisplay = false
+    @Published private(set) var displayReveal: UInt = 0
     var canResizeVideo: Bool { playing && displayMode != nil && !unavailableDisplay }
     var displayMenuMessage: String {
         if !canResizeVideo { return (displayReason ?? .waiting).message }
@@ -270,6 +304,14 @@ private enum WilyDisplayReason: String {
     }
     private var deadline: Task<Void,Never>?
     private var started = false
+    private lazy var displayTap: UITapGestureRecognizer = {
+        let tap = UITapGestureRecognizer(target:self,action:#selector(revealDisplayControls(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        tap.delegate = self
+        return tap
+    }()
 
     private static let events = """
     (() => {
@@ -577,6 +619,19 @@ private enum WilyDisplayReason: String {
         gesture.minimumPressDuration = 0.8
         gesture.cancelsTouchesInView = false
         web.addGestureRecognizer(gesture)
+        web.addGestureRecognizer(displayTap)
+    }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === displayTap else { return true }
+        return playing && !libraryVisible && web.window?.windowScene?.interfaceOrientation.isLandscape == true
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === displayTap || otherGestureRecognizer === displayTap
+    }
+    @objc private func revealDisplayControls(_ tap: UITapGestureRecognizer) {
+        guard tap.state == .ended, gestureRecognizerShouldBegin(tap) else { return }
+        displayReveal &+= 1
     }
     @objc private func hold(_ gesture:UILongPressGestureRecognizer) {
         if gesture.state == .began && !playing { showLibrary() }
