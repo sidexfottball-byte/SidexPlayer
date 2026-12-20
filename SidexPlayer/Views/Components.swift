@@ -3,10 +3,13 @@ import SwiftUI
 struct ArtworkView: View {
     let track: Track?
     var size: CGFloat = 44
+    var image: UIImage? = nil
 
     var body: some View {
         Group {
-            if let track, let img = ArtworkCache.shared.image(for: track) {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let track, let img = ArtworkCache.shared.image(for: track) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else if let url = track?.remoteArtworkURL {
                 AsyncImage(url: url) { phase in

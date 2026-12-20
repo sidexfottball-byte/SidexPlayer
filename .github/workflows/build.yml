@@ -72,7 +72,7 @@ jobs:
 
       - name: Probe online APIs
         run: |
-          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer" "https://api.alquran.cloud/v1/surah/1/editions/quran-uthmani,ru.kuliev" "https://lrclib.net/api/search?track_name=Numb&artist_name=Linkin%20Park"; do
+          for u in "https://mp3quran.net/api/v3/suwar?language=ru" "https://mp3quran.net/api/v3/reciters?language=ru" "https://api.audius.co/v1/tracks/trending?app_name=SidexPlayer" "https://api.alquran.cloud/v1/surah/1/editions/quran-uthmani,ru.kuliev" "https://lrclib.net/api/search?track_name=Numb&artist_name=Linkin%20Park" "https://api.aladhan.com/v1/calendarByCity/2026/12?city=Tashkent&country=Uzbekistan"; do
             echo "== $u"; curl -sSL -m 30 "$u" | head -c 700; echo
           done
 
@@ -111,6 +111,8 @@ jobs:
           shot 6_player -tab 0 -nowplaying YES
           shot 7_quran_text -tab 0 -nowplaying YES -demoTrack 2 -showtext YES
           shot 8_eq -tab 0 -nowplaying YES -eq YES
+          shot 9_cover_ab -tab 0 -nowplaying YES -demoArt YES -demoLoop YES
+          shot 10_prayer -tab 2 -prayer YES
           xcrun simctl terminate "$UDID" com.sidex.player || true
           xcrun simctl launch "$UDID" com.sidex.player
           sleep 5

@@ -25,7 +25,16 @@ struct NowPlayingView: View {
                 }
                 Spacer()
                 SDMark(size: 30, ink: paperText)
+                    .padding(.leading, 44)
                 Spacer()
+                Button { if let t = player.current { library.toggleFavorite(t) } } label: {
+                    let fav = player.current.map { library.isFavorite($0) } ?? false
+                    Image(systemName: fav ? "heart.fill" : "heart")
+                        .font(.headline)
+                        .foregroundStyle(fav ? Theme.red : paperText)
+                        .frame(width: 40, height: 40).glassCircle()
+                }
+                .disabled(player.current == nil)
                 Button { withAnimation(.easeInOut(duration: 0.25)) { showText.toggle() } } label: {
                     Image(systemName: player.current?.kind == .quran ? "book" : "quote.bubble")
                         .font(.headline)
@@ -44,7 +53,7 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             } else {
                 Spacer(minLength: 0)
-                ArtworkView(track: player.current, size: 280)
+                ArtworkView(track: player.current, size: 280, image: player.artworkImage)
                     .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
                     .scaleEffect(player.isPlaying ? 1 : 0.88)
                     .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.isPlaying)
@@ -155,22 +164,59 @@ struct NowPlayingView: View {
                     Image(systemName: "goforward.15").font(.title3).foregroundStyle(paperText)
                 }
                 Spacer()
-                Button { showEQ = true } label: {
-                    Image(systemName: "slider.vertical.3").font(.title3).foregroundStyle(paperText)
+                Button { player.cycleLoop() } label: {
+                    Text(loopLabel)
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundStyle(player.loopA == nil ? paperText : .white)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(Capsule().fill(player.loopA == nil ? Color.clear : Theme.red))
+                        .overlay(Capsule().strokeBorder(paperText.opacity(player.loopA == nil ? 0.5 : 0), lineWidth: 1))
                 }
                 Spacer()
-                Button { showAddToPlaylist = true } label: {
-                    Image(systemName: "text.badge.plus").font(.title3).foregroundStyle(paperText)
-                }
-                .disabled(player.current == nil || player.current?.remoteURL != nil)
+                moreMenu
             }
             .buttonStyle(.plain)
+
+            if let a = player.loopA {
+                Text(player.loopB.map { "Повтор отрезка \(formatTime(a)) – \(formatTime($0))" }
+                     ?? "Точка A: \(formatTime(a)). Нажми ещё раз в конце отрезка")
+                    .font(.caption2).foregroundStyle(Theme.red)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 20)
         .glass(cornerRadius: 34)
         .padding(.horizontal, 14)
         .padding(.bottom, 12)
+    }
+
+    private var loopLabel: String {
+        if player.loopA == nil { return "A–B" }
+        return player.loopB == nil ? "A…" : "A–B ✕"
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
+            Menu {
+                ForEach([0.0, 3, 5, 8, 12], id: \.self) { sec in
+                    Button {
+                        player.crossfade = sec
+                    } label: {
+                        let title = sec == 0 ? "Выключен" : "\(Int(sec)) сек"
+                        if player.crossfade == sec { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                }
+            } label: {
+                Label(player.crossfade > 0 ? "Кроссфейд: \(Int(player.crossfade)) сек" : "Кроссфейд",
+                      systemImage: "arrow.triangle.merge")
+            }
+            if player.current?.remoteURL == nil {
+                Button { showAddToPlaylist = true } label: { Label("В плейлист", systemImage: "text.badge.plus") }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(paperText)
+        }
     }
 
     private var sleepMenu: some View {
@@ -201,15 +247,19 @@ struct NowPlayingView: View {
     private var background: some View {
         ZStack {
             Theme.ink
-            if let t = player.current, let img = ArtworkCache.shared.image(for: t) {
+            if let tint = player.artworkColor {
+                LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.55), Theme.ink],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            if let img = player.artworkImage {
                 Image(uiImage: img).resizable().scaledToFill()
-                    .blur(radius: 60).opacity(0.55)
+                    .blur(radius: 70).opacity(0.45)
             } else {
                 SDMark(size: 520, ink: Color.white.opacity(0.05), diamond: false)
                     .rotationEffect(.degrees(-10))
                     .offset(x: 80, y: -120)
             }
-            Circle().fill(Theme.red.opacity(0.45)).frame(width: 380, height: 380)
+            Circle().fill((player.artworkColor ?? Theme.red).opacity(0.45)).frame(width: 380, height: 380)
                 .blur(radius: 120).offset(x: -120, y: 260)
             Circle().fill(Theme.paper.opacity(0.12)).frame(width: 300, height: 300)
                 .blur(radius: 100).offset(x: 150, y: -280)

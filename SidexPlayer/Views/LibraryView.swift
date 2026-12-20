@@ -10,6 +10,7 @@ struct LibraryView: View {
     @State private var filter: KindFilter = .all
     @State private var search = ""
     @State private var showImporter = false
+    @State private var importFolder = false
 
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -34,6 +35,8 @@ struct LibraryView: View {
         NavigationStack {
             List {
                 ScreenHeader(title: "Медиатека", subtitle: library.tracks.isEmpty ? nil : countText(library.tracks.count))
+
+                CollectionTiles()
 
                 Picker("Тип", selection: $filter) {
                     ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
@@ -79,13 +82,21 @@ struct LibraryView: View {
                             .tint(.blue)
                         }
                         .swipeActions(edge: .leading) {
+                            Button { library.toggleFavorite(t) } label: {
+                                Label("Избранное", systemImage: library.isFavorite(t) ? "heart.slash" : "heart")
+                            }
+                            .tint(Theme.red)
                             Button { playlistTrack = t } label: {
                                 Label("В плейлист", systemImage: "text.badge.plus")
                             }
-                            .tint(.purple)
+                            .tint(Theme.ink)
                         }
                         .contextMenu {
                             Button { player.toggle(t, in: items) } label: { Label("Слушать", systemImage: "play") }
+                            Button { library.toggleFavorite(t) } label: {
+                                Label(library.isFavorite(t) ? "Убрать из избранного" : "В избранное",
+                                      systemImage: library.isFavorite(t) ? "heart.slash" : "heart")
+                            }
                             Button { playlistTrack = t } label: { Label("Добавить в плейлист", systemImage: "text.badge.plus") }
                             Button { startRename(t) } label: { Label("Переименовать", systemImage: "pencil") }
                             Button(role: .destructive) { deleteTrack = t } label: { Label("Удалить", systemImage: "trash") }
@@ -126,12 +137,25 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showImporter = true } label: { Image(systemName: "plus").foregroundStyle(Theme.ink) }
+                    Menu {
+                        Button { importFolder = false; showImporter = true } label: {
+                            Label("Файлы", systemImage: "doc.badge.plus")
+                        }
+                        Button { importFolder = true; showImporter = true } label: {
+                            Label("Целая папка", systemImage: "folder.badge.plus")
+                        }
+                    } label: { Image(systemName: "plus").foregroundStyle(Theme.ink) }
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: Self.audioTypes, allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showImporter,
+                          allowedContentTypes: importFolder ? [.folder] : Self.audioTypes,
+                          allowsMultipleSelection: !importFolder) { result in
                 if case .success(let urls) = result {
-                    Task { await library.importFiles(urls) }
+                    if importFolder, let folder = urls.first {
+                        Task { await library.importFolder(folder) }
+                    } else {
+                        Task { await library.importFiles(urls) }
+                    }
                 }
             }
             .textPrompt("Переименовать", isPresented: $showRename, text: $renameText) { name in

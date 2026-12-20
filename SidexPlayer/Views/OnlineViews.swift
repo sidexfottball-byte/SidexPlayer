@@ -11,6 +11,8 @@ struct QuranView: View {
             List {
                 ScreenHeader(title: "Коран", subtitle: quran.suwar.isEmpty ? nil : "\(quran.tracks.count) сур у этого чтеца")
 
+                PrayerCard()
+
                 if let r = quran.selected {
                     Button { showReciters = true } label: {
                         HStack(spacing: 12) {

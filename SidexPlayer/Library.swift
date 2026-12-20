@@ -5,6 +5,8 @@ import AVFoundation
 final class Library: ObservableObject {
     @Published private(set) var tracks: [Track] = []
     @Published private(set) var playlists: [Playlist] = []
+    @Published private(set) var favoriteItems: [Track] = []
+    @Published private(set) var historyItems: [Track] = []
     @Published private(set) var isImporting = false
     @Published private(set) var downloading: Set<String> = []
     @Published var downloadError: String?
@@ -12,6 +14,8 @@ final class Library: ObservableObject {
     private struct Store: Codable {
         var tracks: [Track]
         var playlists: [Playlist]
+        var favorites: [Track]?
+        var history: [Track]?
     }
 
     init() { load() }
@@ -29,10 +33,12 @@ final class Library: ObservableObject {
             p.trackIDs = p.trackIDs.filter { ids.contains($0) }
             return p
         }
+        favoriteItems = store.favorites ?? []
+        historyItems = store.history ?? []
     }
 
     private func save() {
-        let store = Store(tracks: tracks, playlists: playlists)
+        let store = Store(tracks: tracks, playlists: playlists, favorites: favoriteItems, history: historyItems)
         if let data = try? JSONEncoder().encode(store) {
             try? data.write(to: Storage.storeURL, options: .atomic)
         }
@@ -127,7 +133,74 @@ final class Library: ObservableObject {
         try? FileManager.default.removeItem(at: t.fileURL)
         if let art = t.artworkURL { try? FileManager.default.removeItem(at: art) }
         for p in playlists.indices { playlists[p].trackIDs.removeAll { $0 == id } }
+        favoriteItems.removeAll { $0.id == id && $0.remoteURL == nil }
+        historyItems.removeAll { $0.id == id && $0.remoteURL == nil }
         save()
+    }
+
+    // MARK: - Favourites and history
+
+    static func key(_ t: Track) -> String { t.sourceKey ?? t.id.uuidString }
+
+    func isFavorite(_ t: Track) -> Bool {
+        let k = Library.key(t)
+        return favoriteItems.contains { Library.key($0) == k || $0.id == t.id }
+    }
+
+    func toggleFavorite(_ t: Track) {
+        let k = Library.key(t)
+        if isFavorite(t) {
+            favoriteItems.removeAll { Library.key($0) == k || $0.id == t.id }
+        } else {
+            favoriteItems.insert(t, at: 0)
+        }
+        save()
+    }
+
+    func recordPlay(_ t: Track) {
+        let k = Library.key(t)
+        historyItems.removeAll { Library.key($0) == k || $0.id == t.id }
+        historyItems.insert(t, at: 0)
+        if historyItems.count > 50 { historyItems.removeLast(historyItems.count - 50) }
+        save()
+    }
+
+    func clearHistory() {
+        historyItems = []
+        save()
+    }
+
+    /// Up-to-date versions of saved items; drops local files that were deleted.
+    func resolve(_ items: [Track]) -> [Track] {
+        let byID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        var byKey: [String: Track] = [:]
+        for t in tracks { if let k = t.sourceKey { byKey[k] = t } }
+        return items.compactMap { t in
+            if let local = byID[t.id] { return local }
+            if let k = t.sourceKey, let local = byKey[k] { return local }
+            return t.remoteURL != nil ? t : nil
+        }
+    }
+
+    var favorites: [Track] { resolve(favoriteItems) }
+    var history: [Track] { resolve(historyItems) }
+
+    // MARK: - Folder import
+
+    static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac", "m4b", "mp4"]
+
+    func importFolder(_ folder: URL) async {
+        let access = folder.startAccessingSecurityScopedResource()
+        defer { if access { folder.stopAccessingSecurityScopedResource() } }
+        var files: [URL] = []
+        if let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                                  options: [.skipsHiddenFiles]) {
+            for case let url as URL in e where Library.audioExtensions.contains(url.pathExtension.lowercased()) {
+                files.append(url)
+            }
+        }
+        files.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        await importFiles(files)
     }
 
     // MARK: - Downloads from online sources
@@ -241,6 +314,8 @@ final class Library: ObservableObject {
             t("Ветер с гор", "Aoi", .music, 199, 20000),
             t("Последний поезд", "SIDEX", .music, 232, 40000)
         ]
+        favoriteItems = [tracks[0], tracks[2], tracks[3]]
+        historyItems = Array(tracks.prefix(5))
         playlists = [
             Playlist(id: UUID(), name: "Для тренировки", trackIDs: tracks.filter { $0.kind == .music }.map(\.id), dateCreated: now),
             Playlist(id: UUID(), name: "Мои голосовые", trackIDs: tracks.filter { $0.kind == .voice }.map(\.id), dateCreated: now),

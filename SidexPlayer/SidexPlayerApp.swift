@@ -8,6 +8,7 @@ struct SidexPlayerApp: App {
     @StateObject private var quran = QuranService()
     @StateObject private var audius = AudiusService()
     @StateObject private var equalizer = Equalizer()
+    @StateObject private var prayer = PrayerService()
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,7 @@ struct SidexPlayerApp: App {
                 .environmentObject(quran)
                 .environmentObject(audius)
                 .environmentObject(equalizer)
+                .environmentObject(prayer)
                 .tint(Theme.red)
                 .preferredColorScheme(.light)
                 .onOpenURL { url in
@@ -30,6 +32,7 @@ struct SidexPlayerApp: App {
 struct ContentView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
+    @EnvironmentObject var prayer: PrayerService
     @State private var tab = UserDefaults.standard.integer(forKey: "tab")
     @State private var demoNowPlaying = false
 
@@ -55,8 +58,12 @@ struct ContentView: View {
         .onAppear {
             // Screenshot mode for CI: -demo YES [-tab N] [-nowplaying YES]
             let d = UserDefaults.standard
-            guard d.bool(forKey: "demo") else { return }
+            guard d.bool(forKey: "demo") else {
+                player.onTrackStarted = { [weak library] t in library?.recordPlay(t) }
+                return
+            }
             library.loadDemo()
+            if prayer.city == nil, let c = PrayerCatalog.countries.first?.cities.first { prayer.choose(c) }
             player.loadDemo(library.tracks, start: d.integer(forKey: "demoTrack"))
             if d.bool(forKey: "nowplaying") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { demoNowPlaying = true }
