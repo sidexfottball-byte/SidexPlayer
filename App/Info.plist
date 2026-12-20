@@ -11,8 +11,12 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSRequiresIPhoneOS</key><true/>
+<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>UIApplicationShortcutItems</key><array>
+<dict><key>UIApplicationShortcutItemType</key><string>library</string><key>UIApplicationShortcutItemTitle</key><string>Медиатека</string><key>UIApplicationShortcutItemIconSymbolName</key><string>film.stack</string></dict>
+<dict><key>UIApplicationShortcutItemType</key><string>preferences</string><key>UIApplicationShortcutItemTitle</key><string>Настройки плеера</string><key>UIApplicationShortcutItemIconSymbolName</key><string>slider.horizontal.3</string></dict>
+</array>
 <key>UILaunchScreen</key><dict><key>UIColorName</key><string>CinemaNight</string></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict/></dict>
 </dict></plist>
-

@@ -158,7 +158,7 @@ private struct Discovery: View {
                 VStack(alignment:.leading,spacing:6) {
                     Color(white:0.11).aspectRatio(0.71,contentMode:.fit)
                         .overlay {
-                            AsyncImage(url:item.image) { phase in
+                            AsyncImage(url:item.image,transaction:Transaction(animation:.easeOut(duration:0.22))) { phase in
                                 if let cover = phase.image { cover.resizable().scaledToFill() }
                                 else { Image(systemName:"film.stack").font(.title).foregroundStyle(.secondary) }
                             }
@@ -228,7 +228,7 @@ private struct Discovery: View {
             Group {
                 if search { bodyList.searchable(text:$text,prompt:"Название фильма или аниме") }
                 else { bodyList }
-            }.navigationTitle(search ? "Поиск" : "Подборки")
+            }.animation(.easeOut(duration:0.2),value:busy).navigationTitle(search ? "Поиск" : "Подборки")
              .task(id:key) { await load() }
              .onDisappear { playJob?.cancel(); pending = nil }
         }

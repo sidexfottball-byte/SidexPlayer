@@ -16,7 +16,7 @@ private struct Art: View {
                 LinearGradient(colors: colors.map{$0.opacity(0.7)} + [ink], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: film.icon).font(.system(size: min(g.size.height * 0.48, g.size.width * 0.55), weight: .light)).foregroundStyle(.white.opacity(0.65))
                 if let poster = film.poster, let url = URL(string:poster) {
-                    AsyncImage(url:url) { phase in
+                    AsyncImage(url:url,transaction:Transaction(animation:.easeOut(duration:0.22))) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped()
                         }
@@ -51,7 +51,7 @@ struct CatalogView: View {
         ScrollView(.horizontal,showsIndicators:false) {
             HStack {
                 ForEach(["Все","Фильмы","Сериалы","Аниме","1080p","Озвучки"],id:\.self) { value in
-                    Button(value) { section = value; genre = "" }
+                    Button(value) { withAnimation(.easeInOut(duration:0.22)) { section = value; genre = "" } }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         .tint(section == value ? mint : Color.white.opacity(0.12))
                         .foregroundStyle(section == value ? Color.black : Color.white)
@@ -67,8 +67,8 @@ struct CatalogView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment:.leading,spacing:22) {
-                    HStack { Text("SIDEX  /  CINEMA  ·  0.7.0").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                LazyVStack(alignment:.leading,spacing:22) {
+                    HStack { Text("SIDEX  /  CINEMA  ·  0.8.0").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.fetching && library.films.isEmpty {
                         ProgressView("Загружаем фильмы…")

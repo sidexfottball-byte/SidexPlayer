@@ -61,9 +61,10 @@ function fixture({w = 320, h = 168, clip = true, native = false, inFlow = false}
             cinemaSize:{postMessage: msg => messages.push(typeof msg==='string' ? msg : [msg.mode,msg.unavailable,msg.reason])}}}
     });
     function flush() { while (eventQueue.length) eventQueue.shift()(); }
+    const timers = new Map(); let tid = 0;
     vm.runInNewContext(code,{
         document,window,location:{origin:'https://wily-app.com'},HTMLVideoElement:Video,
-        MutationObserver:class {observe(){} disconnect(){}},clearTimeout:()=>{},setTimeout:()=>1,
+        MutationObserver:class {observe(){} disconnect(){}},clearTimeout:id=>timers.delete(id),setTimeout:(fn,delay)=>{timers.set(++tid,{fn,delay});return tid},
         getComputedStyle:node=>node===video ? {...CSS,position:inFlow ? 'static' : 'absolute'}
             : {...CSS,overflowX:clip ? 'hidden':'visible', overflowY:clip ? 'hidden':'visible'}
     });
@@ -77,7 +78,7 @@ function fixture({w = 320, h = 168, clip = true, native = false, inFlow = false}
         const scale = Math.min(box.width/w,box.height/h);
         return rect(box.x+(box.width-w*scale)/2,box.y+(box.height-h*scale)/2,w*scale,h*scale);
     }
-    return {video,document,window,landscape,messages,flush,fire,frame,
+    return {timers,video,document,window,landscape,messages,flush,fire,frame,
         select:mode=>{ window.sidexCinemaSize(mode); flush(); }};
 }
 
@@ -146,7 +147,34 @@ webFullscreen.fire('playing');
 assert.deepEqual(webFullscreen.messages.at(-1),['',false,'webFullscreen']);
 const home = swift.slice(swift.indexOf('struct PlayerHome: View'), swift.indexOf('private struct WilySurface'));
 assert.doesNotMatch(home, /Размер SIDEX|wily-sidex-display|confirmationDialog|showDisplayGeometry/);
-assert.doesNotMatch(swift, /WilyDisplayControlTiming|displayReveal|displayTap|revealDisplayControls|UITapGestureRecognizer/);
+assert.doesNotMatch(swift, /WilyDisplayControlTiming|displayReveal|displayTap|revealDisplayControls/);
 assert.match(swift, /gesture\.numberOfTouchesRequired = 2[\s\S]*web\.addGestureRecognizer\(gesture\)/);
 assert.match(swift, /WilySurface\(client:client\)\s*\.ignoresSafeArea\(\.container,edges:client\.playing \? \.all : \[\]\)/);
 console.log('PASS Wily size: 17pt gap restored to bottom in Fit/Height, Fill and exit; system/unusable layouts remain untouched');
+assert.match(swift,/taps.numberOfTapsRequired = 2/);
+assert.match(swift,/send\("seek",rewind/);
+const t = fixture();
+let plays = 0;
+Object.assign(t.video,{currentTime:7,playbackRate:1.25,readyState:2,
+    play(){plays++;return Promise.resolve()},pause(){this.paused=true}});
+t.fire('playing');
+const cmd = t.window.sidexTransport;
+assert.equal(cmd('seek',-10),true);
+assert.equal(t.video.currentTime,0);
+cmd('seek',10);
+assert.equal(t.video.currentTime,10);
+cmd('fast'); cmd('fast');
+assert.equal(t.video.playbackRate,2);
+cmd('normal');
+assert.equal(t.video.playbackRate,1.25);
+const runTimer = ms => [...t.timers.values()].find(x=>x.delay===ms).fn();
+t.fire('waiting'); cmd('network'); runTimer(900);
+assert.equal(plays,1);
+t.fire('playing'); t.fire('waiting'); t.video.currentTime+=2; runTimer(4200);
+assert.equal(plays,1);
+cmd('timer',15); cmd('timer',-1);
+assert.ok(![...t.timers.values()].some(x=>x.delay===900000));
+t.fire('ended'); assert.ok(t.video.paused);
+t.video.paused=false; t.fire('play'); assert.ok(t.video.paused);
+t.fire('touchstart'); t.video.paused=false; t.fire('play'); assert.ok(!t.video.paused);
+console.log('PASS SIDEX transport: seek, speed, recovery, sleep and autoplay');

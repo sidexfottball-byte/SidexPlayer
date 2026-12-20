@@ -1,7 +1,16 @@
 import SwiftUI
 import WebKit
+import MediaPlayer
+import AVFoundation
+import Network
 
 @MainActor final class CinemaOrientation: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name:nil,sessionRole:session.role)
+        config.delegateClass = ShortcutScene.self
+        return config
+    }
+
     static var mask: UIInterfaceOrientationMask = .portrait
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -68,6 +77,7 @@ private struct CinemaIntro: View {
 struct PlayerHome: View {
     @EnvironmentObject private var library: Library
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var intro = true
     @StateObject private var client = WilyClient()
     var body: some View {
@@ -95,18 +105,28 @@ struct PlayerHome: View {
             } else if client.busy && !intro {
                 ProgressView().tint(.white).allowsHitTesting(false)
             }
-            if intro { CinemaIntro().transition(.opacity).allowsHitTesting(false) }
+            CinemaOverlay(tools:client.tools)
+            if intro {
+                CinemaIntro().transition(reduced ? .opacity : .opacity.combined(with:.scale(scale:1.04))).allowsHitTesting(false)
+            }
         }
+        .animation(.easeInOut(duration:reduced ? 0.1 : 0.24),value:client.issue != nil)
+        .animation(.easeOut(duration:0.16),value:client.busy)
         .statusBarHidden(intro || client.playing)
          .persistentSystemOverlays(client.playing ? .hidden : .automatic)
          .task {
             try? await Task.sleep(nanoseconds:1_180_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration:0.25)) { intro = false }
+            withAnimation(.easeOut(duration:reduced ? 0.12 : 0.33)) { intro = false }
          }
          .onChange(of:phase) { value in
+            client.tools.phase(value)
             if value == .active && !client.libraryVisible { CinemaOrientation.playback(client.playing) }
          }
+         .onReceive(NotificationCenter.default.publisher(for:.cinemaShortcut)) { item in
+            if let action = item.object as? String { client.shortcut(action) }
+         }
+         .onAppear { if let action = ShortcutScene.pending { ShortcutScene.pending = nil; client.shortcut(action) } }
          .sheet(isPresented:$client.libraryVisible) {
             CinemaRoot().environmentObject(library).presentationDragIndicator(.visible)
          }
@@ -181,7 +201,9 @@ private enum WilyDisplayReason: String {
     weak var owner: WilyClient?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
-        if message.name == "cinemaMode", let active = message.body as? Bool {
+        if message.name == "cinemaNotice", let value = message.body as? String {
+            owner?.tools.notice(value)
+        } else if message.name == "cinemaMode", let active = message.body as? Bool {
             owner?.setPlayback(active)
         } else if message.name == "cinemaInline", let active = message.body as? Bool {
             owner?.setInlineLayout(active)
@@ -196,6 +218,7 @@ private enum WilyDisplayReason: String {
 
 @MainActor private final class WilyClient: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let web: WilyWebView
+    let tools = CinemaTools()
     private let home = URL(string:"https://wily-app.com/")!
     @Published var busy = true
     @Published var playing = false
@@ -429,17 +452,110 @@ private enum WilyDisplayReason: String {
         updateInlineLayout();
         scheduleSize();
       };
+      let boosted = null, savedSpeed = 1, sleeping = false, sleepAlarm = 0;
+      let stalled = false, stalledAt = 0, stallVideo = null, retryJob = 0, retried = false;
+      const notice = text => window.webkit.messageHandlers.cinemaNotice?.postMessage(text);
+      const releaseSpeed = () => {
+        if (boosted) { boosted.playbackRate = savedSpeed; boosted = null; }
+      };
+      const seek = step => {
+        if (!current || !Number.isFinite(current.duration)) return false;
+        current.currentTime = Math.max(0, Math.min(current.duration - 0.1, current.currentTime + step));
+        return true;
+      };
+      const rest = () => {
+        clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = false;
+        releaseSpeed(); stalled = false; current?.pause(); notice('sleep');
+      };
+      const recover = () => {
+        const v = current;
+        if (!stalled || !v || v !== stallVideo || v.paused || v.ended || !v.isConnected || retried) return;
+        if (Math.abs(v.currentTime - stalledAt) > 0.7 || v.readyState >= 3) return;
+        retried = true;
+        if (v.seekable?.length && stalledAt >= v.seekable.start(0) && stalledAt < v.seekable.end(v.seekable.length-1)) {
+          v.currentTime = stalledAt;
+        }
+        v.play().catch(()=>{});
+      };
+      const buffering = e => {
+        if (e.target !== current || !current || current.paused || stalled) return;
+        stalled = true; stalledAt = current.currentTime; stallVideo = current;
+        clearTimeout(retryJob); retryJob = setTimeout(recover, 4200);
+      };
+      for (const kind of ['waiting','stalled']) document.addEventListener(kind, buffering, true);
+      window.addEventListener('online', recover);
+      let blockNextUntil = 0;
+      const resumeByUser = () => { blockNextUntil = 0; };
+      for (const kind of ['pointerdown','keydown','touchstart'])
+        document.addEventListener(kind,resumeByUser,{capture:true,passive:true});
+      document.addEventListener('play', e => {
+        if (blockNextUntil > Date.now() && e.target instanceof HTMLVideoElement && !e.target.muted)
+          e.target.pause();
+      }, true);
+      document.addEventListener('ended', e => {
+        if (current && e.target === current && sleeping) {
+          blockNextUntil = Date.now() + 5000;
+          rest();
+        }
+      }, true);
+      window.sidexTransport = (action, n = 0) => {
+        if (action === 'normal') { releaseSpeed(); return true; }
+        if (action === 'timer') {
+          clearTimeout(sleepAlarm); sleepAlarm = 0; sleeping = n === -1;
+          if (n > 0) sleepAlarm = setTimeout(rest, n * 60000);
+          return true;
+        }
+        if (action === 'network') {
+          if (stalled) { retried = false; clearTimeout(retryJob); retryJob = setTimeout(recover, 900); }
+          return true;
+        }
+        const v = current;
+        if (!v || !v.isConnected) return false;
+        if (action === 'pause') { rest(); return true; }
+        if (action === 'seek') return seek(n);
+        if (action === 'fast' && !v.paused && !boosted) {
+          savedSpeed = v.playbackRate; boosted = v; v.playbackRate = 2; return true;
+        }
+        if (action === 'pip') {
+          try {
+            if (v.webkitSupportsPresentationMode?.('picture-in-picture')) {
+              v.webkitSetPresentationMode('picture-in-picture'); return true;
+            }
+            if (v.requestPictureInPicture) {
+              v.requestPictureInPicture().catch(()=>notice('pipFailed')); return true;
+            }
+          } catch (_) {}
+        }
+        return false;
+      };
+      const controls = () => {
+        const session = window.navigator?.mediaSession;
+        if (!session) return;
+        const actions = {
+          play:()=>current?.play().catch(()=>{}), pause:()=>current?.pause(),
+          seekbackward:()=>seek(-10), seekforward:()=>seek(10),
+          seekto:info=>{ if (current && Number.isFinite(info.seekTime)) seek(info.seekTime-current.currentTime); }
+        };
+        for (const [k,v] of Object.entries(actions)) {
+          try { session.setActionHandler(k,current ? v : null); } catch (_) {}
+        }
+      };
       const stop = () => {
+        releaseSpeed(); stalled = false; stallVideo = null; clearTimeout(retryJob);
         clearTimeout(checkTimer);
         if (watcher) watcher.disconnect();
-        current = null; requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
+        current = null; controls(); requestedMode = "fit"; requestedShift = 0; restoreVideo(); publishSize(null); send(false);
       };
       const start = video => {
         if (!(video instanceof HTMLVideoElement)) return;
         const full = video.webkitDisplayingFullscreen || documentFullscreen();
         if (!full && (video.muted || video.videoWidth < video.videoHeight ||
             (Number.isFinite(video.duration) && video.duration < 180))) return;
-        current = video; clearTimeout(checkTimer); checkTimer = null; send(true); updateInlineLayout(); scheduleSize();
+        const changed = current !== video;
+        if (changed) { releaseSpeed(); stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob); }
+        current = video; clearTimeout(checkTimer); checkTimer = null;
+        if (!changed && reported) return;
+        controls(); send(true);
         if (!watcher) watcher = new MutationObserver(() => {
           if (current && !checkTimer && !current.isConnected) schedule();
         });
@@ -454,15 +570,22 @@ private enum WilyDisplayReason: String {
               (current.paused && (!current.currentSrc || !current.getClientRects().length))) stop();
         }, 700);
       };
+      document.addEventListener('playing', e => {
+        if (e.target === stallVideo) {
+          stalled = false; retried = false; stallVideo = null; clearTimeout(retryJob);
+        }
+      },true);
       for (const type of ['playing','webkitbeginfullscreen','volumechange','loadedmetadata']) {
         document.addEventListener(type, e => {
           const v = e.target;
           if (type === 'webkitbeginfullscreen' || !v.paused) start(v);
+          if (type === 'webkitbeginfullscreen') { updateInlineLayout(); scheduleSize(); }
         },true);
       }
       for (const type of ['ended','emptied','pause','webkitendfullscreen','webkitpresentationmodechanged']) {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
+          if (type === 'pause') { releaseSpeed(); stalled = false; clearTimeout(retryJob); }
           if (type === 'webkitpresentationmodechanged') updateInlineLayout();
           scheduleSize();
           if (type === 'webkitendfullscreen') stop();
@@ -502,6 +625,7 @@ private enum WilyDisplayReason: String {
         """
         config.userContentController.addUserScript(WKUserScript(source:presentation,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let bridge = VideoBridge()
+        config.userContentController.add(bridge, name:"cinemaNotice")
         config.userContentController.add(bridge, name:"cinemaMode")
         config.userContentController.add(bridge, name:"cinemaInline")
         config.userContentController.add(bridge, name:"cinemaSize")
@@ -520,9 +644,15 @@ private enum WilyDisplayReason: String {
         gesture.minimumPressDuration = 0.8
         gesture.cancelsTouchesInView = false
         web.addGestureRecognizer(gesture)
+        tools.connect(self)
     }
     @objc private func hold(_ gesture:UILongPressGestureRecognizer) {
-        if gesture.state == .began && !playing { showLibrary() }
+        guard gesture.state == .began else { return }
+        if playing { tools.openMenu() } else { showLibrary() }
+    }
+    func shortcut(_ action:String) {
+        if action == "library" { showLibrary() }
+        if action == "preferences" { tools.openMenu() }
     }
     func showLibrary() {
         web.pauseAllMediaPlayback(completionHandler:nil)
@@ -597,14 +727,16 @@ private enum WilyDisplayReason: String {
         }
     }
     func setDisplayMode(_ mode: WilyDisplayMode?, shift: Int = 0, unavailable: Bool, reason: WilyDisplayReason? = nil) {
-        displayMode = mode
-        displayShift = min(24,max(0,shift))
-        unavailableDisplay = unavailable
-        displayReason = reason
+        let safeShift = min(24,max(0,shift))
+        if displayMode != mode { displayMode = mode }
+        if displayShift != safeShift { displayShift = safeShift }
+        if unavailableDisplay != unavailable { unavailableDisplay = unavailable }
+        if displayReason != reason { displayReason = reason }
     }
     func setPlayback(_ active: Bool) {
         guard active != playing, !active || !libraryVisible else { return }
         playing = active
+        tools.playback(active)
         if !active {
             web.inlineLandscapeLayout = false
             setDisplayMode(nil, unavailable:false)
@@ -719,4 +851,296 @@ private enum WilyDisplayReason: String {
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) { failed(error) }
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) { failed(error) }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView) { reload() }
+}
+
+private extension Notification.Name {
+    static let cinemaShortcut = Notification.Name("SIDEX.quickAction")
+}
+
+@MainActor final class ShortcutScene: NSObject, UIWindowSceneDelegate {
+    static var pending: String?
+    func scene(_ scene:UIScene,willConnectTo session:UISceneSession,options connectionOptions:UIScene.ConnectionOptions) {
+        Self.pending = connectionOptions.shortcutItem?.type
+    }
+    func windowScene(_ windowScene:UIWindowScene,performActionFor item:UIApplicationShortcutItem,
+                     completionHandler:@escaping (Bool)->Void) {
+        NotificationCenter.default.post(name:.cinemaShortcut,object:item.type)
+        completionHandler(true)
+    }
+}
+
+@MainActor private final class CinemaTools: NSObject, ObservableObject, UIGestureRecognizerDelegate {
+    weak var client: WilyClient?
+    @Published var menu = false
+    @Published var locked = false
+    @Published var hint = ""
+    @Published var symbol = ""
+    @Published var level: Double?
+    @Published var endOfEpisode = false
+    @Published var deadline: Date?
+    @Published var active = false
+    @Published var gestures = !UserDefaults.standard.bool(forKey:"cinema.disableGestures") {
+        didSet { UserDefaults.standard.set(!gestures,forKey:"cinema.disableGestures") }
+    }
+    @Published var haptics = !UserDefaults.standard.bool(forKey:"cinema.disableHaptics") {
+        didSet { UserDefaults.standard.set(!haptics,forKey:"cinema.disableHaptics") }
+    }
+    private var dismissHint: Task<Void,Never>?
+    private var sleepJob: Task<Void,Never>?
+    private var monitor: NWPathMonitor?
+    private var previousPath: String?
+    private var brightness: CGFloat?
+    private var left = false
+    private var initial: CGFloat = 0
+    private var fast = false
+    private let volume = MPVolumeView(frame:CGRect(x:0,y:0,width:160,height:40))
+    private var slider: UISlider? { volume.subviews.compactMap { $0 as? UISlider }.first }
+    private let pan = UIPanGestureRecognizer()
+    private let pinch = UIPinchGestureRecognizer()
+    private let hold = UILongPressGestureRecognizer()
+    private let taps = UITapGestureRecognizer()
+    private let feedback = UIImpactFeedbackGenerator(style:.light)
+
+    func connect(_ client: WilyClient) {
+        self.client = client
+        volume.showsRouteButton = false
+        volume.isUserInteractionEnabled = false
+        volume.alpha = 0.001
+        volume.isAccessibilityElement = false
+        volume.accessibilityElementsHidden = true
+        client.web.addSubview(volume)
+        pan.maximumNumberOfTouches = 1
+        hold.minimumPressDuration = 0.42
+        hold.allowableMovement = 14
+        taps.numberOfTapsRequired = 2
+        for g in [pan,pinch,hold,taps] as [UIGestureRecognizer] {
+            g.delegate = self
+            g.cancelsTouchesInView = true
+            g.delaysTouchesBegan = false
+            g.delaysTouchesEnded = false
+            g.addTarget(self,action:#selector(handle(_:)))
+            client.web.addGestureRecognizer(g)
+        }
+    }
+
+    private func send(_ action:String, _ value:Int = 0, success:String = "", icon:String = "") {
+        client?.web.evaluateJavaScript("window.sidexTransport?.('\(action)',\(value))") { [weak self] result, _ in
+            guard let self, self.active, !success.isEmpty else { return }
+            if action == "fast" && !self.fast { return }
+            if result as? Bool == true { self.show(success,icon,pinned:action == "fast") }
+            else { self.show("Недоступно для этого видео","info.circle") }
+        }
+    }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer:UIGestureRecognizer) -> Bool {
+        guard active, gestures, !menu, !locked, !UIAccessibility.isVoiceOverRunning,
+              let web = client?.web, web.inlineLandscapeLayout, web.bounds.width > web.bounds.height else { return false }
+        let p = gestureRecognizer.location(in:web)
+        let x = p.x / web.bounds.width, y = p.y / web.bounds.height
+        guard y > 0.19 && y < 0.77 && x > 0.055 && x < 0.945 else { return false }
+        if gestureRecognizer === pinch { return client?.canResizeVideo == true }
+        if gestureRecognizer === pan {
+            let v = pan.velocity(in:web)
+            return (x < 0.33 || x > 0.67) && abs(v.y) > 1.6 * abs(v.x)
+        }
+        if gestureRecognizer === taps { return x < 0.38 || x > 0.62 }
+        return true
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === hold || gestureRecognizer === pinch
+    }
+    private func pulse() {
+        if haptics { feedback.impactOccurred(intensity:0.65) }
+    }
+    @objc private func handle(_ gesture:UIGestureRecognizer) {
+        guard let web = client?.web else { return }
+        let state = gesture.state
+        if gesture === hold {
+            if state == .began {
+                fast = true; pulse()
+                send("fast",success:"2×",icon:"forward.fill")
+            } else if [.ended,.failed,.cancelled].contains(state) { finishSpeed() }
+        } else if gesture === taps && state == .ended {
+            let rewind = taps.location(in:web).x < web.bounds.midX
+            pulse()
+            send("seek",rewind ? -10 : 10,success:rewind ? "−10 с" : "+10 с",icon:rewind ? "gobackward.10" : "goforward.10")
+        } else if gesture === pinch && state == .ended && abs(pinch.scale-1) > 0.1 {
+            let mode: WilyDisplayMode = pinch.scale > 1 ? .fill : .fit
+            client?.resizeVideo(mode)
+            pulse(); show(mode.label,"arrow.up.left.and.arrow.down.right")
+        } else if gesture === pan {
+            if state == .began {
+                left = pan.location(in:web).x < web.bounds.midX
+                initial = left ? UIScreen.main.brightness : CGFloat(AVAudioSession.sharedInstance().outputVolume)
+                if left && brightness == nil { brightness = initial }
+                pulse()
+            }
+            if state == .began || state == .changed {
+                let fraction = initial - pan.translation(in:web).y / max(1,web.bounds.height * 0.68)
+                let value = min(1,max(left ? 0.03 : 0,fraction))
+                if left { UIScreen.main.brightness = value }
+                else if let slider, slider.isEnabled {
+                    slider.setValue(Float(value),animated:false)
+                    slider.sendActions(for:.valueChanged)
+                } else { show("Используй кнопки громкости","speaker.wave.2"); return }
+                let percent = Int((value * 100).rounded())
+                if hint != "\(percent)%" {
+                    show("\(percent)%",left ? "sun.max.fill" : "speaker.wave.2.fill",pinned:true,amount:Double(value))
+                }
+            } else { hideSoon() }
+        }
+    }
+    private func finishSpeed() {
+        if fast { fast = false; send("normal"); hideSoon() }
+    }
+    func show(_ title:String,_ icon:String,pinned:Bool = false,amount:Double? = nil) {
+        dismissHint?.cancel()
+        symbol = icon; level = amount; hint = title
+        if !pinned { hideSoon() }
+    }
+    private func hideSoon() {
+        dismissHint?.cancel()
+        dismissHint = Task { [weak self] in
+            try? await Task.sleep(nanoseconds:950_000_000)
+            guard !Task.isCancelled else { return }
+            self?.hint = ""
+        }
+    }
+    func openMenu() { finishSpeed(); pulse(); menu = true }
+    func lock(_ value:Bool) { locked = value; menu = false; pulse() }
+    func pip() { menu = false; send("pip",success:"Мини-плеер",icon:"pip.enter") }
+    func timer(_ minutes:Int) {
+        sleepJob?.cancel()
+        endOfEpisode = minutes == -1
+        deadline = minutes > 0 ? Date().addingTimeInterval(Double(minutes*60)) : nil
+        send("timer",minutes)
+        if minutes > 0 {
+            sleepJob = Task { [weak self] in
+                try? await Task.sleep(nanoseconds:UInt64(minutes) * 60_000_000_000)
+                guard !Task.isCancelled, self?.deadline != nil else { return }
+                self?.send("pause")
+                self?.notice("sleep")
+            }
+        }
+    }
+    func notice(_ value:String) {
+        if value == "sleep" {
+            sleepJob?.cancel(); deadline = nil; endOfEpisode = false; locked = false
+            client?.web.pauseAllMediaPlayback(completionHandler:nil)
+            show("Таймер сна","moon.fill")
+        } else if value == "pipFailed" { show("Мини-плеер недоступен","pip") }
+    }
+    func phase(_ phase:ScenePhase) {
+        if phase != .active { finishSpeed(); restoreBrightness() }
+        else if let deadline, Date() >= deadline { send("pause"); notice("sleep") }
+    }
+    private func restoreBrightness() {
+        if let brightness { UIScreen.main.brightness = brightness; self.brightness = nil }
+    }
+    func playback(_ playing:Bool) {
+        active = playing
+        monitor?.cancel(); monitor = nil; previousPath = nil
+        if !playing {
+            finishSpeed(); restoreBrightness()
+            locked = false; hint = ""
+            if endOfEpisode { timer(0) }
+            return
+        }
+        try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let pathMonitor = NWPathMonitor()
+        monitor = pathMonitor
+        pathMonitor.pathUpdateHandler = { [weak self,weak pathMonitor] path in
+            let key = path.status != .satisfied ? "offline" : (path.usesInterfaceType(.wifi) ? "wifi" : "other")
+            Task { @MainActor in
+                guard let self, let pathMonitor, self.monitor === pathMonitor else { return }
+                if let previous = self.previousPath, previous != key, key != "offline" { self.send("network") }
+                self.previousPath = key
+            }
+        }
+        pathMonitor.start(queue:DispatchQueue(label:"studio.sidex.network"))
+    }
+}
+
+private struct CinemaOverlay: View {
+    @ObservedObject var tools: CinemaTools
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var revealUnlock = false
+    @State private var unlockTask: Task<Void,Never>?
+    private var transition: AnyTransition {
+        reduced ? .opacity : .scale(scale:0.91).combined(with:.opacity)
+    }
+    private func reveal() {
+        revealUnlock = true
+        unlockTask?.cancel()
+        unlockTask = Task {
+            try? await Task.sleep(nanoseconds:2700_000_000)
+            if !Task.isCancelled { revealUnlock = false }
+        }
+    }
+    var body: some View {
+        ZStack {
+            if tools.locked {
+                Color.black.opacity(0.001).ignoresSafeArea().contentShape(Rectangle())
+                    .onTapGesture { reveal() }.onLongPressGesture { tools.lock(false) }
+                    .accessibilityLabel("Экран заблокирован").accessibilityAction { tools.lock(false) }
+                if revealUnlock {
+                    Button { tools.lock(false) } label: {
+                        Label("Разблокировать",systemImage:"lock.open.fill")
+                            .padding().background(.ultraThinMaterial,in:Capsule())
+                    }.tint(.white).transition(transition)
+                }
+            }
+            if !tools.hint.isEmpty && !tools.locked {
+                HStack(spacing:10) {
+                    Image(systemName:tools.symbol)
+                    if let level = tools.level {
+                        ProgressView(value:level).frame(width:90).tint(.white)
+                    }
+                    Text(tools.hint).monospacedDigit()
+                }.font(.subheadline.bold()).padding(.horizontal,18).padding(.vertical,12)
+                    .background(.ultraThinMaterial,in:Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.15),lineWidth:0.5))
+                    .allowsHitTesting(false).transition(transition)
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+         .animation(reduced ? .easeOut(duration:0.12) : .spring(response:0.31,dampingFraction:0.86),value:tools.hint.isEmpty)
+         .animation(.easeInOut(duration:0.18),value:revealUnlock)
+         .onChange(of:tools.locked) { value in if value { reveal() } else { revealUnlock = false } }
+         .sheet(isPresented:$tools.menu) { CinemaPreferences(tools:tools).presentationDragIndicator(.visible) }
+    }
+}
+
+private struct CinemaPreferences: View {
+    @ObservedObject var tools: CinemaTools
+    var body: some View {
+        NavigationStack {
+            List {
+                if tools.active {
+                    Section {
+                        Button { tools.lock(true) } label: { Label("Заблокировать касания",systemImage:"lock.fill") }
+                        Button { tools.pip() } label: { Label("Картинка в картинке",systemImage:"pip.enter") }
+                    }
+                }
+                Section("Таймер сна") {
+                    if let deadline = tools.deadline { Text("Пауза в \(deadline,style:.time)") }
+                    if tools.endOfEpisode { Text("До конца текущего видео") }
+                    HStack {
+                        ForEach([15,30,60],id:\.self) { m in
+                            Button("\(m) мин") { tools.timer(m) }.buttonStyle(.bordered)
+                        }
+                    }
+                    if tools.active { Button("До конца серии") { tools.timer(-1) } }
+                    if tools.deadline != nil || tools.endOfEpisode { Button("Отключить",role:.destructive) { tools.timer(0) } }
+                }
+                Section {
+                    Toggle("Жесты плеера",isOn:$tools.gestures)
+                    Toggle("Тактильный отклик",isOn:$tools.haptics)
+                } footer: {
+                    Text("В плеере Wily проведи вверх или вниз слева для яркости, справа для громкости. Двойной тап сбоку перематывает на 10 секунд. Удержание ускоряет до 2×. Разведи пальцы для заполнения экрана. Сведи, чтобы вернуть весь кадр.")
+                }
+            }.scrollContentBackground(.hidden).background(.ultraThinMaterial)
+             .navigationTitle("SIDEX Cinema").navigationBarTitleDisplayMode(.inline)
+             .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Готово") { tools.menu = false } } }
+        }.tint(.mint).preferredColorScheme(.dark)
+    }
 }
