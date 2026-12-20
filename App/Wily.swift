@@ -142,10 +142,39 @@ private struct WilySurface: UIViewRepresentable {
     private static let events = """
     (() => {
       let current = null, reported = false, checkTimer, watcher;
+      // SwiftUI expands the WKWebView's frame; WebKit otherwise still fits
+      // the page inside the iPhone's safe area. Expand only the playing
+      // landscape viewport, without altering the video's fit or controls.
+      const landscape = ['https://wily-app.com', 'https://wily.to'].includes(location.origin)
+        ? window.matchMedia('(orientation: landscape)') : null;
+      let viewportOverride = null;
+      const updateViewport = () => {
+        if (!landscape) return;
+        if (!reported || !landscape.matches) {
+          if (!viewportOverride) return;
+          const { meta, before, expanded } = viewportOverride;
+          if (meta.getAttribute('content') === expanded) meta.setAttribute('content', before);
+          viewportOverride = null;
+          return;
+        }
+        if (viewportOverride) return;
+        const meta = document.head?.querySelector('meta[name=viewport i]');
+        const before = meta?.getAttribute('content');
+        if (!before) return;
+        const directives = before.split(/[,;]/).map(value => value.trim()).filter(Boolean);
+        const isFit = value => value.split('=')[0].trim().toLowerCase() === 'viewport-fit';
+        if (directives.filter(isFit).length === 1 &&
+            directives.find(isFit).split('=')[1]?.trim().toLowerCase() === 'cover') return;
+        const expanded = [...directives.filter(value => !isFit(value)), 'viewport-fit=cover'].join(', ');
+        viewportOverride = { meta, before, expanded };
+        meta.setAttribute('content', expanded);
+      };
+      landscape?.addEventListener('change', updateViewport);
       const send = enabled => {
         if (enabled === reported) return;
         reported = enabled;
         window.webkit.messageHandlers.cinemaMode.postMessage(enabled);
+        updateViewport();
       };
       const stop = () => {
         clearTimeout(checkTimer);
