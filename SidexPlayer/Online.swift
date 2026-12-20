@@ -6,6 +6,26 @@ struct SuraInfo: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String
     let makkia: Int?
+
+    private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// "Открывающая Книгу (Ал-Фатиха)" -> "Ал-Фатиха"
+    var title: String {
+        let n = cleanName
+        if let open = n.lastIndex(of: "("), let close = n.lastIndex(of: ")"), open < close {
+            let inner = n[n.index(after: open)..<close].trimmingCharacters(in: .whitespaces)
+            if !inner.isEmpty { return inner }
+        }
+        return n
+    }
+
+    /// "Открывающая Книгу (Ал-Фатиха)" -> "Открывающая Книгу"
+    var meaning: String? {
+        let n = cleanName
+        guard let open = n.lastIndex(of: "(") else { return nil }
+        let head = n[..<open].trimmingCharacters(in: .whitespaces)
+        return head.isEmpty ? nil : head
+    }
 }
 
 struct ReciterOption: Identifiable, Hashable {
@@ -88,9 +108,14 @@ final class QuranService: ObservableObject {
         }
         reciters = options.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let saved = UserDefaults.standard.string(forKey: savedKey)
+        let isHafs: (ReciterOption) -> Bool = { $0.moshaf.contains("Хафс") || $0.moshaf.localizedCaseInsensitiveContains("hafs") }
+        let alafasy: (ReciterOption) -> Bool = { r in
+            ["Мишари", "Афаси", "Alafasy", "Afasy"].contains { r.name.localizedCaseInsensitiveContains($0) } || r.server.contains("/afs/")
+        }
         let pick = reciters.first { $0.id == saved }
-            ?? reciters.first { $0.server.contains("/afs/") }
-            ?? reciters.first { $0.surahs.count == 114 }
+            ?? reciters.first { alafasy($0) && isHafs($0) && $0.surahs.count == 114 }
+            ?? reciters.first { alafasy($0) }
+            ?? reciters.first { isHafs($0) && $0.surahs.count == 114 }
             ?? reciters.first
         if let pick { select(pick) }
     }
@@ -101,7 +126,7 @@ final class QuranService: ObservableObject {
         let names = Dictionary(uniqueKeysWithValues: suwar.map { ($0.id, $0) })
         tracks = r.surahs.map { n in
             let sura = names[n]
-            return Track(id: UUID(), title: "\(n). \(sura?.name ?? "Сура \(n)")", artist: r.name, fileName: "",
+            return Track(id: UUID(), title: "\(n). \(sura?.title ?? "Сура \(n)")", artist: r.name, fileName: "",
                          artworkFileName: nil, kind: .quran, dateAdded: .distantPast, duration: 0,
                          remoteURL: URL(string: r.server + String(format: "%03d.mp3", n)),
                          sourceKey: "quran-\(r.id)-\(n)")

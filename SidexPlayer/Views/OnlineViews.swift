@@ -87,11 +87,15 @@ struct SuraRow: View {
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(sura?.name ?? track.title)
+                Text(sura?.title ?? track.title)
                     .font(.body.weight(.medium))
                     .foregroundStyle(isCurrent ? Theme.red : Theme.ink)
                     .lineLimit(1)
-                Text(sura.map { ($0.makkia ?? 1) == 1 ? "Мекканская" : "Мединская" } ?? "")
+                Text(sura.map { s in
+                    let place = (s.makkia ?? 1) == 1 ? "Мекканская" : "Мединская"
+                    return [s.meaning, place].compactMap { $0 }.joined(separator: " · ")
+                } ?? "")
+                    .lineLimit(1)
                     .font(.caption).foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 0)
