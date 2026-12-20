@@ -2,6 +2,56 @@
   "version": 1,
   "movies": [
     {
+      "id": "fr8-0-1",
+      "title": "Чёрная дыра",
+      "original": "Pitch Black",
+      "country": "US",
+      "year": 2000,
+      "minutes": 112,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/topaz-hdr_202601/%D0%A7%D1%91%D1%80%D0%BD%D0%B0%D1%8F%20%D0%B4%D1%8B%D1%80%D0%B0%20%D0%93%D0%BE%D0%B1%D0%BB%D0%B8%D0%BD%20Topaz%20HDR.mp4"
+      ],
+      "russianVoices": [
+        "Гоблин"
+      ],
+      "heights": [
+        1080
+      ],
+      "poster": "https://archive.org/download/topaz-hdr_202601/topaz-hdr_202601.thumbs/%D0%A7%D1%91%D1%80%D0%BD%D0%B0%D1%8F%20%D0%B4%D1%8B%D1%80%D0%B0%20%D0%93%D0%BE%D0%B1%D0%BB%D0%B8%D0%BD%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Pitch Black",
+      "sourcePage": "https://archive.org/details/topaz-hdr_202601"
+    },
+    {
+      "id": "fr10-6-1",
+      "title": "Постал",
+      "original": "Postal",
+      "country": "DE",
+      "year": 2007,
+      "minutes": 102,
+      "genre": "Комедия",
+      "sources": [
+        "https://archive.org/download/postal-rus-eng-2007/Postal.2007.BDRip.1080p.Rus.Eng.mp4",
+        "https://archive.org/download/postal-rus-eng-2007/Postal.2007.Bdrip.1080P.Rus.Eng%28CRF30-AV1%29.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        480,
+        1080
+      ],
+      "poster": "https://archive.org/download/postal-rus-eng-2007/postal-rus-eng-2007.thumbs/Postal.2007.BDRip.1080p.Rus.Eng_000834.jpg",
+      "credit": "Internet Archive · Postal",
+      "sourcePage": "https://archive.org/details/postal-rus-eng-2007",
+      "russianTracks": [
+        "Гоблин",
+        "CP-Digital"
+      ],
+      "description": "Две русские дорожки в 1080p доступны при поддержке AV1 и Opus. В 480p один перевод."
+    },
+    {
       "id": "hits0-12",
       "title": "Emesis Blue",
       "original": "Emesis Blue",
@@ -11,25 +61,676 @@
       "genre": "Триллер",
       "sources": [
         "https://archive.org/download/archive-WatchmanVoice-youtube-channel/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6.ia.mp4",
-        "https://archive.org/download/archive-WatchmanVoice-youtube-channel/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6.mp4",
-        "https://archive.org/download/archive-BreadMaslo-youtube-channel/Bread-Maslo/2023-03/20230304%20-%20Bread-Maslo-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90/20230304%20-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90.ia.mp4",
-        "https://archive.org/download/archive-BreadMaslo-youtube-channel/Bread-Maslo/2023-03/20230304%20-%20Bread-Maslo-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90/20230304%20-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90.mp4"
+        "https://archive.org/download/archive-BreadMaslo-youtube-channel/Bread-Maslo/2023-03/20230304%20-%20Bread-Maslo-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90/20230304%20-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90.ia.mp4"
       ],
       "russianVoices": [
         "Watchman Voice",
-        "Watchman Voice",
-        "Bread Maslo",
         "Bread Maslo"
       ],
       "heights": [
         480,
-        1080,
-        480,
-        2160
+        480
       ],
       "poster": "https://archive.org/download/archive-WatchmanVoice-youtube-channel/archive-WatchmanVoice-youtube-channel.thumbs/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6_000780.jpg",
       "credit": "Internet Archive · Emesis Blue",
       "sourcePage": "https://archive.org/details/archive-WatchmanVoice-youtube-channel"
+    },
+    {
+      "id": "fr0-29-1",
+      "title": "Девушки-пони. Начало новой эры",
+      "original": "Uma Musume Pretty Derby: Beginning of a New Era",
+      "country": "JP",
+      "year": 2024,
+      "minutes": 107,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/pretty-derby-shinjidai-no-tobira-topaz-hdr-anime-baza/Pretty%20Derby%20-%20Shinjidai%20no%20Tobira%20Topaz%20HDR%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20AnimeBaza.mp4"
+      ],
+      "russianVoices": [
+        "AnimeBaza"
+      ],
+      "heights": [
+        1080
+      ],
+      "poster": "https://archive.org/download/pretty-derby-shinjidai-no-tobira-topaz-hdr-anime-baza/pretty-derby-shinjidai-no-tobira-topaz-hdr-anime-baza.thumbs/Pretty%20Derby%20-%20Shinjidai%20no%20Tobira%20Topaz%20HDR%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20AnimeBaza_000834.jpg",
+      "credit": "Internet Archive · Uma Musume Pretty Derby: Beginning of a New Era",
+      "sourcePage": "https://archive.org/details/pretty-derby-shinjidai-no-tobira-topaz-hdr-anime-baza"
+    },
+    {
+      "id": "fr10-4-1",
+      "title": "Кей-поп-охотницы на демонов",
+      "original": "KPop Demon Hunters",
+      "country": "US",
+      "year": 2025,
+      "minutes": 100,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/kpop-demon-hunters-2025-1080p-nf-web-dl-dd-5-1-atmos-h-264-rus-ukr/KPop_Demon_Hunters_2025_1080p_NF_WEB_DL_DD%2B5_1_Atmos_H_264_Rus_Ukr.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        804
+      ],
+      "poster": "https://archive.org/download/kpop-demon-hunters-2025-1080p-nf-web-dl-dd-5-1-atmos-h-264-rus-ukr/kpop-demon-hunters-2025-1080p-nf-web-dl-dd-5-1-atmos-h-264-rus-ukr.thumbs/KPop_Demon_Hunters_2025_1080p_NF_WEB_DL_DD%2B5_1_Atmos_H_264_Rus_Ukr_000780.jpg",
+      "credit": "Internet Archive · KPop Demon Hunters",
+      "sourcePage": "https://archive.org/details/kpop-demon-hunters-2025-1080p-nf-web-dl-dd-5-1-atmos-h-264-rus-ukr"
+    },
+    {
+      "id": "fr10-12-1",
+      "title": "Митчеллы против машин",
+      "original": "The Mitchells vs. the Machines",
+      "country": "US",
+      "year": 2021,
+      "minutes": 110,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/the-mitchells-vs-the-machines-2021-bdrip-1080p-h-265-rus-ukr-eng/The_Mitchells_vs_the_Machines_2021_BDRip_1080p_H_265_RUS_UKR_ENG.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        1036
+      ],
+      "poster": "https://archive.org/download/the-mitchells-vs-the-machines-2021-bdrip-1080p-h-265-rus-ukr-eng/the-mitchells-vs-the-machines-2021-bdrip-1080p-h-265-rus-ukr-eng.thumbs/The_Mitchells_vs_the_Machines_2021_BDRip_1080p_H_265_RUS_UKR_ENG_000780.jpg",
+      "credit": "Internet Archive · The Mitchells vs. the Machines",
+      "sourcePage": "https://archive.org/details/the-mitchells-vs-the-machines-2021-bdrip-1080p-h-265-rus-ukr-eng"
+    },
+    {
+      "id": "rus4-1-1",
+      "title": "Генерал дьявола",
+      "original": "Des Teufels General",
+      "country": "DE",
+      "year": 1955,
+      "minutes": 115,
+      "genre": "Драма",
+      "sources": [
+        "https://archive.org/download/des-teufels-general-1957-topaz-hdr/%D0%93%D0%B5%D0%BD%D0%B5%D1%80%D0%B0%D0%BB%20%D0%B4%D1%8C%D1%8F%D0%B2%D0%BE%D0%BB%D0%B0_Des%20Teufels%20General%20%281957%29%20Topaz%20HDR.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        1080
+      ],
+      "poster": "https://archive.org/download/des-teufels-general-1957-topaz-hdr/des-teufels-general-1957-topaz-hdr.thumbs/%D0%93%D0%B5%D0%BD%D0%B5%D1%80%D0%B0%D0%BB%20%D0%B4%D1%8C%D1%8F%D0%B2%D0%BE%D0%BB%D0%B0_Des%20Teufels%20General%20%281957%29%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Des Teufels General",
+      "sourcePage": "https://archive.org/details/des-teufels-general-1957-topaz-hdr"
+    },
+    {
+      "id": "fr10-1-1",
+      "title": "Пиноккио Гильермо дель Торо",
+      "original": "Guillermo del Toro’s Pinocchio",
+      "country": "US",
+      "year": 2022,
+      "minutes": 122,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/guillermo.del.-toros.-pinocchio.-2022.1080p-rhs/Guillermo.del.Toros.Pinocchio.2022.1080p_RHS.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/guillermo.del.-toros.-pinocchio.-2022.1080p-rhs/guillermo.del.-toros.-pinocchio.-2022.1080p-rhs.thumbs/Guillermo.del.Toros.Pinocchio.2022.1080p_RHS_000780.jpg",
+      "credit": "Internet Archive · Guillermo del Toro’s Pinocchio",
+      "sourcePage": "https://archive.org/details/guillermo.del.-toros.-pinocchio.-2022.1080p-rhs"
+    },
+    {
+      "id": "fr10-5-1",
+      "title": "Евангелион 3.0+1.01",
+      "original": "Evangelion: 3.0+1.01 Thrice Upon a Time",
+      "country": "JP",
+      "year": 2021,
+      "minutes": 156,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/evangelion-3.0-1.01-thrice-upon-a-time-ani-libria-tv-web-dl-1080p/Evangelion_3.0%2B1.01_Thrice_Upon_a_Time_%5BAniLibria_TV%5D_%5BWEB-DL_1080p%5D.mp4"
+      ],
+      "russianVoices": [
+        "AniLibria"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/evangelion-3.0-1.01-thrice-upon-a-time-ani-libria-tv-web-dl-1080p/evangelion-3.0-1.01-thrice-upon-a-time-ani-libria-tv-web-dl-1080p.thumbs/Evangelion_3.0%2B1.01_Thrice_Upon_a_Time_%5BAniLibria_TV%5D_%5BWEB-DL_1080p%5D_000834.jpg",
+      "credit": "Internet Archive · Evangelion: 3.0+1.01 Thrice Upon a Time",
+      "sourcePage": "https://archive.org/details/evangelion-3.0-1.01-thrice-upon-a-time-ani-libria-tv-web-dl-1080p"
+    },
+    {
+      "id": "rus4-3-1",
+      "title": "Серия 1",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 38,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "rus4-3-2",
+      "title": "Серия 2",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 22,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_02_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_02_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "rus4-3-3",
+      "title": "Серия 3",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 26,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_03_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_03_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "rus4-3-4",
+      "title": "Серия 4",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 24,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_04_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_04_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 4
+    },
+    {
+      "id": "rus4-3-5",
+      "title": "Серия 5",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 25,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_05_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_05_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 5
+    },
+    {
+      "id": "rus4-3-6",
+      "title": "Серия 6",
+      "original": "Takopi’s Original Sin",
+      "country": "JP",
+      "year": 2025,
+      "minutes": 22,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_06_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.mp4",
+        "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/Takopii_no_Genzai_06_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/takopii-no-genzai-01-topaz-hdr/takopii-no-genzai-01-topaz-hdr.thumbs/Takopii_no_Genzai_01_Topaz_HDR_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0_000834.jpg",
+      "credit": "Internet Archive · Takopi’s Original Sin",
+      "sourcePage": "https://archive.org/details/takopii-no-genzai-01-topaz-hdr",
+      "series": "Первородный грех Такопи",
+      "season": 1,
+      "episode": 6
+    },
+    {
+      "id": "rus4-2-1",
+      "title": "Серия 1",
+      "original": "Gunsmith Cats",
+      "country": "JP",
+      "year": 1995,
+      "minutes": 29,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%201%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.mp4",
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%201%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/gunsmith-cats-1-topaz-hdr_202601.thumbs/Gunsmith%20Cats%20-%201%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Gunsmith Cats",
+      "sourcePage": "https://archive.org/details/gunsmith-cats-1-topaz-hdr_202601",
+      "series": "Оружейницы",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "rus4-2-2",
+      "title": "Серия 2",
+      "original": "Gunsmith Cats",
+      "country": "JP",
+      "year": 1995,
+      "minutes": 28,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%202%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.mp4",
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%202%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/gunsmith-cats-1-topaz-hdr_202601.thumbs/Gunsmith%20Cats%20-%201%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Gunsmith Cats",
+      "sourcePage": "https://archive.org/details/gunsmith-cats-1-topaz-hdr_202601",
+      "series": "Оружейницы",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "rus4-2-3",
+      "title": "Серия 3",
+      "original": "Gunsmith Cats",
+      "country": "JP",
+      "year": 1995,
+      "minutes": 30,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%203%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.mp4",
+        "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/Gunsmith%20Cats%20-%203%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/gunsmith-cats-1-topaz-hdr_202601/gunsmith-cats-1-topaz-hdr_202601.thumbs/Gunsmith%20Cats%20-%201%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Gunsmith Cats",
+      "sourcePage": "https://archive.org/details/gunsmith-cats-1-topaz-hdr_202601",
+      "series": "Оружейницы",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "fr0-14-1",
+      "title": "Серия 1",
+      "original": "GUNNM",
+      "country": "JP",
+      "year": 1993,
+      "minutes": 29,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/GUNNM%20Episode%201%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR.mp4",
+        "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/GUNNM%20Episode%201%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Emerald Weapon",
+        "Emerald Weapon"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/gunnm-episode-1-emerald-weapon-topaz-hdr.thumbs/GUNNM%20Episode%201%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · GUNNM",
+      "sourcePage": "https://archive.org/details/gunnm-episode-1-emerald-weapon-topaz-hdr",
+      "series": "Боевой ангел Алита",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "fr0-14-2",
+      "title": "Серия 2",
+      "original": "GUNNM",
+      "country": "JP",
+      "year": 1993,
+      "minutes": 29,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/GUNNM%20Episode%202%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR.mp4",
+        "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/GUNNM%20Episode%202%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Emerald Weapon",
+        "Emerald Weapon"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/gunnm-episode-1-emerald-weapon-topaz-hdr/gunnm-episode-1-emerald-weapon-topaz-hdr.thumbs/GUNNM%20Episode%201%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Emerald%20Weapon%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · GUNNM",
+      "sourcePage": "https://archive.org/details/gunnm-episode-1-emerald-weapon-topaz-hdr",
+      "series": "Боевой ангел Алита",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "rus4-4-1",
+      "title": "Серии 1–2",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "rus4-4-2",
+      "title": "Серии 3–4",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%203-4%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%203-4%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "rus4-4-3",
+      "title": "Серии 5–6",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%205-6%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%205-6%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "rus4-4-4",
+      "title": "Серии 7–8",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%207-8%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%207-8%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 4
+    },
+    {
+      "id": "rus4-4-5",
+      "title": "Серии 9–10",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%209-10%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%209-10%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 5
+    },
+    {
+      "id": "rus4-4-6",
+      "title": "Серии 11–12",
+      "original": "Schwarzesmarken",
+      "country": "JP",
+      "year": 2016,
+      "minutes": 48,
+      "genre": "Аниме",
+      "sources": [
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%2011-12%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.mp4",
+        "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/Schwarzesmarken%20-%2011-12%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR.ia.mp4"
+      ],
+      "russianVoices": [
+        "Русская",
+        "Русская"
+      ],
+      "heights": [
+        1080,
+        480
+      ],
+      "poster": "https://archive.org/download/schwarzesmarken-1-2-topaz-hdr/schwarzesmarken-1-2-topaz-hdr.thumbs/Schwarzesmarken%20-%201-2%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BE%D0%B7%D0%B2%D1%83%D1%87%D0%BA%D0%B0%20Topaz%20HDR_000834.jpg",
+      "credit": "Internet Archive · Schwarzesmarken",
+      "sourcePage": "https://archive.org/details/schwarzesmarken-1-2-topaz-hdr",
+      "series": "Чёрные метки",
+      "season": 1,
+      "episode": 6
+    },
+    {
+      "id": "fr0-21-1",
+      "title": "Серия 1",
+      "original": "The Incredible Hulk",
+      "country": "US",
+      "year": 1978,
+      "minutes": 50,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/s-01-e-02-the-beast-within/S01E01%20-%20Final%20Round.mp4"
+      ],
+      "russianVoices": [
+        "VO"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/s-01-e-02-the-beast-within/s-01-e-02-the-beast-within.thumbs/S01E01%20-%20Final%20Round_000780.jpg",
+      "credit": "Internet Archive · The Incredible Hulk",
+      "sourcePage": "https://archive.org/details/s-01-e-02-the-beast-within",
+      "series": "Невероятный Халк",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "fr0-21-2",
+      "title": "Серия 2",
+      "original": "The Incredible Hulk",
+      "country": "US",
+      "year": 1978,
+      "minutes": 50,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/s-01-e-02-the-beast-within/S01E02%20-%20The%20Beast%20Within.mp4"
+      ],
+      "russianVoices": [
+        "VO"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/s-01-e-02-the-beast-within/s-01-e-02-the-beast-within.thumbs/S01E01%20-%20Final%20Round_000780.jpg",
+      "credit": "Internet Archive · The Incredible Hulk",
+      "sourcePage": "https://archive.org/details/s-01-e-02-the-beast-within",
+      "series": "Невероятный Халк",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "fr0-21-3",
+      "title": "Серия 3",
+      "original": "The Incredible Hulk",
+      "country": "US",
+      "year": 1978,
+      "minutes": 50,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/s-01-e-02-the-beast-within/S01E03%20-%20Of%20Guilt%2C%20Models%20And%20Murder.mp4"
+      ],
+      "russianVoices": [
+        "VO"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/s-01-e-02-the-beast-within/s-01-e-02-the-beast-within.thumbs/S01E01%20-%20Final%20Round_000780.jpg",
+      "credit": "Internet Archive · The Incredible Hulk",
+      "sourcePage": "https://archive.org/details/s-01-e-02-the-beast-within",
+      "series": "Невероятный Халк",
+      "season": 1,
+      "episode": 3
     },
     {
       "id": "hits1-6",

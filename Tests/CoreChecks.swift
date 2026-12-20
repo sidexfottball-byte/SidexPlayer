@@ -7,9 +7,13 @@ import Foundation
         precondition(all.filter { $0.series == nil }.count >= 15)
         precondition(all.filter { $0.episode != nil }.count >= 12)
         let cinema = all.first { $0.original == "Emesis Blue" }!
-        precondition(cinema.voices == ["Watchman Voice","Watchman Voice","Bread Maslo","Bread Maslo"])
-        let heights = cinema.heights!
-        precondition(heights == [480,1080,480,2160])
+        precondition(cinema.voices == ["Watchman Voice","Bread Maslo"])
+        precondition(cinema.heights == [480,480] && cinema.voiceCount == 2)
+        precondition(all.first { $0.original == "Postal" }?.russianTracks == ["Гоблин","CP-Digital"])
+        precondition(all.first { $0.original == "Pitch Black" }?.heights == [1080])
+        let anime = all.filter { $0.series != nil && $0.genre == "Аниме" }
+        precondition(anime.count >= 17 && anime.allSatisfy { $0.heights == [1080,480] })
+        let heights = [480,1080,480,2160]
         precondition(StreamRoute.preferredSource(indices:[2,3],heights:heights,target:1080) == 2)
         precondition(StreamRoute.preferredSource(indices:[0,1],heights:heights,target:2160) == 1)
         precondition(StreamRoute.preferredSource(indices:[2,3],heights:heights,target:2160) == 3)

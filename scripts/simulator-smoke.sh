@@ -19,23 +19,30 @@ result="$data/Documents/playback.txt"
 check_playback() {
 local fixture="$1"
 rm -f "$result"
-local input=cinema
-if [[ "$fixture" != cinema ]]; then input="$(cat "Tests/$fixture.json")"; fi
+local input="$fixture"
+if [[ "$fixture" != cinema && "$fixture" != fullhd && "$fixture" != anime && "$fixture" != postal ]]; then input="$(cat "Tests/$fixture.json")"; fi
 SIMCTL_CHILD_SIDEX_TEST_FEED="$input" xcrun simctl launch "$udid" studio.sidex.player
 for attempt in {1..250}; do
     if test -s "$result"; then
         cat "$result"
         xcrun simctl io "$udid" screenshot "$dest/$fixture.png"
         xcrun simctl terminate "$udid" studio.sidex.player
-        grep -q '^PASS ' "$result"
+        grep -q '^PASS ' "$result" || return 1
         return 0
     fi
     sleep 1
 done
 echo "No playback report within 250 seconds" >&2
-exit 1
+xcrun simctl terminate "$udid" studio.sidex.player || true
+return 1
 }
 
-check_playback cinema
-check_playback detour
-check_playback robin
+failed=0
+check_playback fullhd || failed=1
+check_playback anime || failed=1
+check_playback cinema || failed=1
+check_playback detour || failed=1
+check_playback robin || failed=1
+# Optional AV1/Opus path. The iPhone simulator may lack an AV1 decoder.
+(check_playback postal) || echo "::warning::Postal 1080p or alternate track unavailable on simulator"
+exit "$failed"

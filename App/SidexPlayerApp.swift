@@ -19,8 +19,10 @@ struct SidexPlayerApp: App {
     var films: [Film] {
         var ids = Set<String>()
         let cached = shelves.first { $0.id == Self.feed.absoluteString }?.films ?? []
+        let previousVersion = cached.contains { $0.original == "Emesis Blue" && $0.heights?.contains(2160) == true }
         let personal = shelves.filter { $0.id != Self.feed.absoluteString }.flatMap(\.films)
-        return (cached + bundled + manualFilms + personal).filter { ids.insert($0.id).inserted }
+        let cinema = previousVersion ? bundled + cached : cached + bundled
+        return (cinema + manualFilms + personal).filter { ids.insert($0.id).inserted }
     }
     private static let feed = Catalog.feed
     @Published private(set) var fetching = false

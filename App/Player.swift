@@ -349,6 +349,26 @@ struct ScreeningView: View {
             screening.selectSource(index)
         }
     }
+    private func audioOptions(_ group: AVMediaSelectionGroup) -> [AVMediaSelectionOption] {
+        let matches = group.options.filter { option in
+            let code = option.extendedLanguageTag ?? option.locale?.identifier ?? ""
+            return ["ru","rus"].contains(code.lowercased().split(whereSeparator:{ $0 == "-" || $0 == "_" }).first.map(String.init) ?? "")
+        }
+        return matches.isEmpty ? group.options : matches
+    }
+    private func audioName(_ option: AVMediaSelectionOption, in group: AVMediaSelectionGroup) -> String {
+        let options = audioOptions(group)
+        guard let i = options.firstIndex(of:option) else { return option.displayName }
+        if let labels = film.russianTracks, labels.count == options.count { return labels[i] }
+        let repeated = options.filter { $0.displayName == option.displayName }.count > 1
+        return repeated ? "\(option.displayName) · \(i+1)" : option.displayName
+    }
+    private var audioTitle: String {
+        if let group = audioGroup, let option = chosen, audioOptions(group).count > 1 {
+            return audioName(option,in:group)
+        }
+        return activeVoice.isEmpty ? "Озвучка" : activeVoice
+    }
     private func readAudio() async {
         audioGroup = nil
         chosen = nil
@@ -356,12 +376,9 @@ struct ScreeningView: View {
               let group = try? await item.asset.loadMediaSelectionGroup(for:.audible),
               !Task.isCancelled, screening.player.currentItem === item else { return }
         audioGroup = group
-        let russian = group.options.filter { option in
-            let code = option.extendedLanguageTag ?? option.locale?.identifier ?? ""
-            return ["ru","rus"].contains(code.lowercased().split(whereSeparator:{ $0 == "-" || $0 == "_" }).first.map(String.init) ?? "")
-        }
+        let russian = audioOptions(group)
         let current = item.currentMediaSelection.selectedMediaOption(in:group)
-        if let match = russian.first(where:{ $0.displayName == preferredVoice }) ?? russian.first,
+        if let match = russian.first(where:{ audioName($0,in:group) == preferredVoice }) ?? russian.first,
            current != match {
             item.select(match,in:group)
         }
@@ -369,27 +386,28 @@ struct ScreeningView: View {
     }
     private var soundMenu: some View {
         Menu {
-            ForEach(languages,id:\.self) { label in
+            ForEach(languages.count > 1 ? languages : [],id:\.self) { label in
                 Button { switchVoice(label) } label: {
                     if label == activeVoice { Label(label,systemImage:"checkmark") }
                     else { Text(label) }
                 }
             }
-            if let group = audioGroup, group.options.count > 1 {
-                ForEach(group.options.indices,id:\.self) { i in
-                    let option = group.options[i]
+            if let group = audioGroup, audioOptions(group).count > 1 {
+                ForEach(audioOptions(group).indices,id:\.self) { i in
+                    let option = audioOptions(group)[i]
+                    let name = audioName(option,in:group)
                     Button {
                         guard let item = screening.player.currentItem else { return }
-                        preferredVoice = option.displayName
+                        preferredVoice = name
                         item.select(option,in:group)
                         chosen = item.currentMediaSelection.selectedMediaOption(in:group)
                     } label: {
-                        if chosen == option { Label(option.displayName,systemImage:"checkmark") }
-                        else { Text(option.displayName) }
+                        if chosen == option { Label(name,systemImage:"checkmark") }
+                        else { Text(name) }
                     }
                 }
             }
-        } label: { Label(activeVoice.isEmpty ? "Озвучка" : activeVoice,systemImage:"speaker.wave.2").font(.caption.bold()).lineLimit(1) }
+        } label: { Label(audioTitle,systemImage:"speaker.wave.2").font(.caption.bold()).lineLimit(1) }
     }
 
     private func readFormats() async {
@@ -457,7 +475,7 @@ struct ScreeningView: View {
                 if qualityIndices.count > 1 || limits.count > 1 { sourceMenu }
                 else if heights.indices.contains(active) { Text(qualityLabel(active)).font(.caption) }
                 else if let size = sizes[active] { Text(size).font(.caption) }
-                if languages.count > 1 || (audioGroup?.options.count ?? 0) > 1 { soundMenu }
+                if languages.count > 1 || (audioGroup.map { audioOptions($0).count } ?? 0) > 1 { soundMenu }
                 else if !activeVoice.isEmpty { Text(activeVoice).font(.caption) }
                 else if let option = audioGroup?.options.first { Text(option.displayName).font(.caption) }
             }.padding(.bottom,8)
@@ -516,9 +534,26 @@ struct ScreeningView: View {
 #if DEBUG && targetEnvironment(simulator)
 extension Screening {
     func checkPlayback(episode: Bool) async {
-        let cinema = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "cinema"
-        let midpoint = cinema ? 420.0 : (episode ? 742.0 : 2029.0)
-        let standardDuration = episode ? 1486.0 : 4058.0
+        let fixture = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] ?? ""
+        let steps: [(source:Int, height:Int, duration:Double)]
+        let midpoint: Double
+        switch fixture {
+        case "cinema":
+            steps = [(0,480,6582),(0,480,6582),(1,480,6514),(0,480,6582)]
+            midpoint = 420
+        case "anime":
+            steps = [(0,1080,1757),(0,1080,1757),(1,480,1757),(0,1080,1757)]
+            midpoint = 420
+        case "fullhd":
+            steps = [(0,1080,6712),(0,1080,6712)]
+            midpoint = 3300
+        case "postal":
+            steps = [(0,480,6138),(0,480,6138),(1,1080,6138)]
+            midpoint = 420
+        default:
+            steps = episode ? [(0,480,1486),(0,480,1486)] : [(0,480,4058),(0,480,4058),(1,240,4058)]
+            midpoint = episode ? 742 : 2029
+        }
         let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
             .appendingPathComponent("playback.txt")
         var samples = [String]()
@@ -526,17 +561,16 @@ extension Screening {
             let text = ([status] + samples + reasons).joined(separator:" ") + "\n"
             try? text.write(to:report,atomically:true,encoding:.utf8)
         }
-        for stage in 0...(cinema ? 4 : (episode ? 1 : 2)) {
+        for (stage,step) in steps.enumerated() {
             if stage == 1 {
                 guard await player.seek(to:CMTime(seconds:midpoint,preferredTimescale:600),
                                         toleranceBefore:.zero,toleranceAfter:.zero) else {
                     record("FAIL seek"); return
                 }
             }
-            if stage == 2 { selectSource(cinema ? 2 : 1) }
-            if stage == 3 { selectSource(3) }
-            if stage == 4 { selectSource(0) }
-            let duration = cinema ? ([2,3].contains(stage) ? 6514.0 : 6582.0) : standardDuration
+            if stage >= 2 { selectSource(step.source) }
+            let duration = step.duration
+            let height = step.height
             let target = stage == 0 ? 0.0 : midpoint
 
             var anchor: Double?
@@ -545,17 +579,28 @@ extension Screening {
                 try? await Task.sleep(nanoseconds:250_000_000)
                 if Task.isCancelled { return }
                 if failure != nil { break }
-                let height = cinema ? (activeSource == 3 ? 2160 : 480) : (stage == 2 ? 240 : 480)
                 let now = player.currentTime().seconds
-                guard let current = player.currentItem, abs(current.duration.seconds - duration) < 2,
+                guard activeSource == step.source, let current = player.currentItem, abs(current.duration.seconds - duration) < 2,
                       current.presentationSize.height == CGFloat(height),
                       player.timeControlStatus == .playing, !waiting,
                       now >= target - 1, now < target + 40 else { continue }
                 if let first = anchor, now - first >= 1.5 {
-                    if cinema {
-                        guard let idx = activeSource, (stage == 3 ? [2,3].contains(idx) : idx == (stage == 2 ? 2 : 0)) else { record("FAIL audio"); return }
-                        if stage == 3 && idx == 2 { samples.append("4K fallback") }
-                        samples.append(voices[idx])
+                    if ["cinema","fullhd","anime","postal"].contains(fixture) {
+                        guard current.tracks.contains(where:{ $0.isEnabled && $0.assetTrack?.mediaType == .audio }) else {
+                            record("FAIL audio"); return
+                        }
+                        samples.append(voices[step.source])
+                    }
+                    if fixture == "postal", stage == 2 {
+                        guard let group = try? await current.asset.loadMediaSelectionGroup(for:.audible) else {
+                            record("FAIL missing group"); return
+                        }
+                        let ru = group.options.filter { ($0.extendedLanguageTag ?? $0.locale?.identifier ?? "").hasPrefix("ru") }
+                        guard ru.count == 2 else { record("FAIL missing Russian tracks"); return }
+                        current.select(ru[1],in:group)
+                        try? await Task.sleep(nanoseconds:2_000_000_000)
+                        guard current.currentMediaSelection.selectedMediaOption(in:group) == ru[1],
+                              player.currentTime().seconds > now else { record("FAIL audio switch"); return }
                     }
                     samples.append("\(height)p \(first)->\(now)")
                     passed = true

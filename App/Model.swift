@@ -8,6 +8,8 @@ struct Film: Identifiable, Codable, Hashable {
     let ultraHD: String?
     var runtimeSeconds: Int? = nil
     var voices: [String]? = nil
+    var russianTracks: [String]? = nil
+    var voiceCount: Int { max(Set(voices ?? []).count, russianTracks?.count ?? 0) }
     var heights: [Int]? = nil
     var series: String? = nil
     var season: Int? = nil
@@ -167,6 +169,7 @@ enum CatalogImport {
         let year, minutes: Int?
         let sources: [String]
         let russianVoices: [String]?
+        let russianTracks: [String]?
         let heights: [Int]?
         let poster: String?
     }
@@ -228,7 +231,7 @@ enum CatalogImport {
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
                         minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:SiteAddress.https(f.poster ?? "")?.absoluteString, ultraHD:nil,
-                        voices:studios, heights:f.heights, series:series, season:f.season, episode:f.episode)
+                        voices:studios, russianTracks:f.russianTracks, heights:f.heights, series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
         return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)
@@ -248,7 +251,9 @@ extension Film {
         return minutes > 0 ? "\(minutes) мин" : nil
     }
     var metadata: String {
-        [year > 0 ? String(year) : nil, timeLabel, genre].compactMap { $0 }.joined(separator:"  ·  ")
+        let quality = heights?.max().map { "\($0)p" }
+        let audio = voiceCount > 1 ? "Озвучки · \(voiceCount)" : nil
+        return [year > 0 ? String(year) : nil, timeLabel, genre, quality, audio].compactMap { $0 }.joined(separator:"  ·  ")
     }
     var detailMetadata: String {
         [year > 0 ? String(year) : nil, country, timeLabel].compactMap { $0 }.joined(separator:"  ·  ")

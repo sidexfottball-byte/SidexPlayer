@@ -36,6 +36,30 @@ private struct CatalogPlayback: Identifiable {
 
 struct CatalogView: View {
     @EnvironmentObject private var library: Library
+    @State private var section = "Все"
+    private func includes(_ film: Film) -> Bool {
+        switch section {
+        case "Фильмы": return film.series == nil
+        case "Сериалы": return film.series != nil
+        case "Аниме": return film.genre == "Аниме"
+        case "1080p": return film.heights?.contains(1080) == true
+        case "Озвучки": return film.voiceCount > 1
+        default: return true
+        }
+    }
+    private var categories: some View {
+        ScrollView(.horizontal,showsIndicators:false) {
+            HStack {
+                ForEach(["Все","Фильмы","Сериалы","Аниме","1080p","Озвучки"],id:\.self) { value in
+                    Button(value) { section = value; genre = "" }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .tint(section == value ? mint : Color.white.opacity(0.12))
+                        .foregroundStyle(section == value ? Color.black : Color.white)
+                        .font(.subheadline.bold())
+                }
+            }
+        }
+    }
     @State private var genre = ""
     @State private var query = ""
     @State private var playback: CatalogPlayback?
@@ -44,7 +68,7 @@ struct CatalogView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:22) {
-                    HStack { Text("SIDEX  /  CINEMA  ·  0.5.3").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                    HStack { Text("SIDEX  /  CINEMA  ·  0.5.4").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.fetching && library.films.isEmpty {
                         ProgressView("Загружаем фильмы…")
@@ -62,7 +86,9 @@ struct CatalogView: View {
                             }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
                         }.padding(.vertical,24)
                     } else {
-                        let genres = Set(library.films.map(\.genre)).sorted()
+                        categories
+                        let subset = library.films.filter { includes($0) }
+                        let genres = Set(subset.map(\.genre)).sorted()
                         let filter = genres.contains(genre) ? genre : ""
                         Menu {
                             Button("Все жанры") { genre = "" }
@@ -72,7 +98,7 @@ struct CatalogView: View {
                         } label: {
                             Label(filter.isEmpty ? "Все жанры" : filter,systemImage:"line.3.horizontal.decrease.circle")
                         }
-                        let results = library.films.filter { $0.matches(query) && (filter.isEmpty || $0.genre == filter) }
+                        let results = subset.filter { $0.matches(query) && (filter.isEmpty || $0.genre == filter) }
                         let movies = results.filter { $0.series == nil }
                         if query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
                            let featured = movies.first(where: { $0.isFeature }) { feature(featured) }
@@ -115,8 +141,9 @@ struct CatalogView: View {
         }
 #if DEBUG && targetEnvironment(simulator)
         .task {
-            if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "cinema" {
-                guard library.films.count >= 27, let first = library.films.first(where:{ $0.original == "Emesis Blue" }) else {
+            let tests = ["cinema":"Emesis Blue","fullhd":"Pitch Black","anime":"Gunsmith Cats","postal":"Postal"]
+            if let target = tests[ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] ?? ""] {
+                guard library.films.count >= 55, let first = library.films.first(where:{ $0.original == target }) else {
                     let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")
                     try? "FAIL bundled feed".write(to:report,atomically:true,encoding:.utf8)
                     return
