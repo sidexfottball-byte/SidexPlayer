@@ -63,7 +63,7 @@ function fixture({observer, perf, w = 320, h = 168, clip = true, native = false,
     function flush() { while (eventQueue.length) eventQueue.shift()(); }
     const timers = new Map(); let tid = 0;
     vm.runInNewContext(code,{
-        document,window,location:{origin:'https://wily-app.com'},HTMLVideoElement:Video,
+        document,window,URL,AbortController,TextDecoder,location:{origin:'https://wily-app.com'},HTMLVideoElement:Video,
         MutationObserver:class {observe(){} disconnect(){}},clearTimeout:id=>timers.delete(id),setTimeout:(fn,delay)=>{timers.set(++tid,{fn,delay});return tid},
         getComputedStyle:node=>node===video ? {...CSS,position:inFlow ? 'static' : 'absolute'}
             : {...CSS,overflowX:clip ? 'hidden':'visible', overflowY:clip ? 'hidden':'visible'}
@@ -258,3 +258,30 @@ listFixture.window.dispatchEvent(new Event('popstate'));assert.equal(scan().list
 const buffered=fixture({perf:{now:()=>time,getEntriesByType:()=>[entry('backup.m3u8')]}});
 buffered.video.currentSrc='blob:video';buffered.fire('playing');assert.equal(buffered.window.sidexQuality().lists.length,1);
 console.log('PASS blob: HLS, MIME, MP4 filters, DASH & segments, expiry, navigation, duplicate and protected streams');
+async function checkMaster(){
+    const sample=fixture();
+    const master='https://example.org/hls/main.m3u8';
+    sample.video.currentSrc=master;sample.fire('playing');
+    let body;
+    sample.window.fetch=async url=>{
+        assert.equal(url,master);
+        const bytes=new TextEncoder().encode(body);
+        let done=false;
+        return {ok:true,url,body:{getReader:()=>({read:async()=>{if(done)return {done:true};done=true;return {value:bytes}}})}};
+    };
+    const inspect=()=>sample.window.sidexManifest(master);
+    body='#EXTM3U\r\n#EXT-X-STREAM-INF:BANDWIDTH=4000,RESOLUTION=1920x800\r\nlow.m3u8\r\n#EXT-X-STREAM-INF:BANDWIDTH=20000,RESOLUTION=3840x1600\r\nuhd.m3u8?x=1';
+    assert.equal((await inspect()).fixed,'https://example.org/hls/uhd.m3u8?x=1');
+    body=body.replace('uhd.m3u8','https://other.example.org/uhd.m3u8');
+    assert.equal((await inspect()).fixed,'');
+    body=body.replace('https://other.example.org/','').replace('3840x1600','3840x1600,AUDIO="rus"');
+    assert.equal((await inspect()).fixed,'');assert.equal((await inspect()).width,3840);
+    body+='\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES';
+    assert.equal((await inspect()).encrypted,true);
+    sample.window.fetch=async()=>({ok:false,status:403});
+    assert.equal((await inspect()).http,403);
+    sample.video.mediaKeys={};
+    assert.equal((await inspect()).http,undefined);
+    console.log("PASS HLS variant, separate audio, cross-origin, encryption and HTTP status");
+}
+checkMaster().catch(error=>{console.error(error);process.exitCode=1});

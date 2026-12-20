@@ -582,6 +582,51 @@ private enum WilyDisplayReason: String {
           urls:protectedMedia ? [] : [...candidates].slice(0,4)
         };
       };
+      // Inspect a bounded text manifest only on request, with the page's ordinary fetch policy.
+      window.sidexManifest = async raw => {
+        const info = window.sidexQuality();
+        if (!info || info.protectedMedia || ![...info.urls,...info.lists].includes(raw) ||
+            !raw.split('?')[0].toLowerCase().endsWith('.m3u8')) return {};
+        const abort = new AbortController();
+        const timer = setTimeout(()=>abort.abort(),3500);
+        try {
+          const response = await window.fetch(raw,{signal:abort.signal,cache:'default'});
+          if (!response.ok) return {http:response.status};
+          if (!response.body?.getReader) return {};
+          const reader = response.body.getReader(), decoder = new TextDecoder();
+          let text = '', bytes = 0;
+          while (true) {
+            const {done,value} = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > 262144) return {};
+            text += decoder.decode(value,{stream:true});
+            if (text.length > 10 && !text.trimStart().startsWith('#EXTM3U')) return {};
+          }
+          text += decoder.decode();
+          if (!text.trimStart().startsWith('#EXTM3U')) return {};
+          const lines = text.split(String.fromCharCode(10)).map(x=>x.trim());
+          if (lines.some(x=>x.startsWith('#EXT-X-SESSION-KEY:') ||
+                (x.startsWith('#EXT-X-KEY:') && !x.includes('METHOD=NONE')))) return {encrypted:true};
+          let width = 0, height = 0, fixed = '';
+          for (let i=0;i<lines.length-1;i++) {
+            const line=lines[i];
+            if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+            const dims = line.match(/RESOLUTION=([0-9]{2,5})x([0-9]{2,5})/i);
+            if (!dims) continue;
+            const w=Number(dims[1]), h=Number(dims[2]);
+            if (w>width) {width=w; height=h;}
+            // Keep the master when it references separate audio renditions.
+            if (fixed || w<3840 || h<1440 || line.includes('AUDIO=') ||
+                !lines[i+1] || lines[i+1].startsWith('#')) continue;
+            const base = new URL(response.url || raw), child = new URL(lines[i+1],base);
+            if (child.origin===base.origin && !child.username && !child.password &&
+                direct(child.href) && child.pathname.toLowerCase().endsWith('.m3u8')) fixed=child.href;
+          }
+          return {width,height,fixed};
+        } catch (_) { return {}; }
+        finally { clearTimeout(timer); abort.abort(); }
+      };
       window.sidexHandoff = (command,seconds=0) => {
         const v = current;
         if (command === 'take') {
@@ -962,6 +1007,10 @@ private enum WilyDisplayReason: String {
         let result = !quality.busy && !quality.available && quality.report.contains("Максимум из проверенных") ? "PASS" : "CHECK"
         try? ("\(result) quality probe: " + quality.report).write(to:dir.appendingPathComponent("quality.txt"),atomically:true,encoding:.utf8)
         quality.cancel()
+        if let raw = ProcessInfo.processInfo.environment["SIDEX_UHD_SAMPLE"], let url = SiteAddress.https(raw) {
+            let sample = await UltraCheck().sample(url)
+            try? sample.write(to:dir.appendingPathComponent("uhd.txt"),atomically:true,encoding:.utf8)
+        }
         try? await web.evaluateJavaScript("window.sidexFinishRotationFixture?.()")
     }
 #endif
@@ -1392,7 +1441,111 @@ private struct CinemaPreferences: View {
     private var asset: AVURLAsset?
     private var ticket = UUID()
     private var source: URL?
+    private var parent: URL?
     private var checkedDuration = 0.0
+    private struct Result {
+        var label: String
+        var size: CGSize = .zero
+        var playable = false
+        var adaptive = false
+    }
+
+    private func test(_ url:URL, match:Bool, key:UUID) async -> Result {
+        let media = AVURLAsset(url:url)
+        asset = media
+        let item = AVPlayerItem(asset:media)
+        item.preferredForwardBufferDuration = 1
+        let player = AVPlayer()
+        player.isMuted = true
+        player.replaceCurrentItem(with:item)
+        defer { player.replaceCurrentItem(with:nil) }
+        let start = ProcessInfo.processInfo.systemUptime
+        func elapsed() -> Double { ProcessInfo.processInfo.systemUptime - start }
+        func failure() -> Result {
+            if let status = item.errorLog()?.events.last?.errorStatusCode, (400...599).contains(status) {
+                return Result(label:"HTTP \(status)")
+            }
+            if let error = item.error as NSError? {
+                let reason: String
+                switch error.code {
+                case -11828: reason = "формат не распознан"
+                case -11833: reason = "нет декодера"
+                case -11835: reason = "защищённое видео"
+                case -1001: reason = "тайм-аут сети"
+                default: reason = "ошибка AVPlayer"
+                }
+                return Result(label:"\(reason) (\(error.code))")
+            }
+            return Result(label:"нет ответа за 8 с")
+        }
+        let limit = Task {
+            try? await Task.sleep(nanoseconds:8_000_000_000)
+            if !Task.isCancelled { media.cancelLoading() }
+        }
+        defer { limit.cancel() }
+        while item.status == .unknown && elapsed() < 8 && ticket == key && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds:120_000_000)
+        }
+        guard ticket == key, !Task.isCancelled, item.status == .readyToPlay else { return failure() }
+        var duration = item.duration.seconds
+        if !duration.isFinite, let d = try? await media.load(.duration) { duration = d.seconds }
+        if match && (!duration.isFinite || checkedDuration < 180) { return Result(label:"неизвестная длительность") }
+        if checkedDuration > 0 && duration.isFinite && abs(duration-checkedDuration)>5 {
+            return Result(label:"другая длительность")
+        }
+        let variants = (try? await media.load(.variants)) ?? []
+        var sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
+        func hasAudio() -> Bool { item.tracks.contains { $0.assetTrack?.mediaType == .audio } }
+        if sizes.isEmpty && item.presentationSize.width == 0,
+           let track = try? await media.loadTracks(withMediaType:.video).first,
+           let size = try? await track.load(.naturalSize) { sizes.append(size) }
+        while sizes.isEmpty && item.presentationSize.width == 0 && elapsed() < 5 &&
+              ticket == key && !Task.isCancelled && item.status == .readyToPlay {
+            try? await Task.sleep(nanoseconds:120_000_000)
+        }
+        sizes.append(item.presentationSize)
+        if item.status == .failed { return failure() }
+        guard let size = sizes.filter({ $0.width > 0 && $0.height > 0 && $0.width < 65536 && $0.height < 65536 })
+                .max(by:{ $0.width < $1.width }) else {
+            return Result(label:hasAudio() ? "только звук" : "размер видео не определён")
+        }
+        let dims = "\(Int(size.width))×\(Int(size.height))"
+        if size.width < 3840 || size.height < 1440 { return Result(label:dims,size:size) }
+        if !hasAudio() {
+            let group = try? await media.loadMediaSelectionGroup(for:.audible)
+            let audio = try? await media.loadTracks(withMediaType:.audio)
+            if !hasAudio() && group?.options.isEmpty != false && audio?.isEmpty != false {
+                return Result(label:dims + " · звук не подтверждён",size:size)
+            }
+        }
+        return Result(label:dims + " · есть звук",size:size,playable:true,adaptive:variants.count>1)
+    }
+
+#if DEBUG && targetEnvironment(simulator)
+    func sample(_ url:URL) async -> String {
+        let result = await test(url,match:false,key:ticket)
+        var message = (result.playable ? "PASS" : "CHECK") + " Apple UHD master " + result.label
+        let player = AVPlayer(url:url)
+        player.isMuted = true
+        player.play()
+        defer { player.pause() }
+        for _ in 0..<90 {
+            if let item = player.currentItem, player.currentTime().seconds > 0.5 && item.presentationSize.width>0 {
+                message += " · playback \(Int(item.presentationSize.width))×\(Int(item.presentationSize.height))"
+                return message
+            }
+            try? await Task.sleep(nanoseconds:120_000_000)
+        }
+        return message + " · no playback"
+    }
+#endif
+    private func manifest(_ url:URL, web:WKWebView) async -> [String:Any] {
+        guard url.pathExtension.lowercased() == "m3u8" else { return [:] }
+        let value = try? await web.callAsyncJavaScript("return await window.sidexManifest(raw)",
+            arguments:["raw":url.absoluteString],in:nil,in:.page)
+        return value as? [String:Any] ?? [:]
+    }
+
 
     func cancel() {
         ticket = UUID()
@@ -1422,7 +1575,7 @@ private struct CinemaPreferences: View {
         busy = true; report = "Проверяю видео…"; source = nil
         let key = ticket
         watchdog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds:25_000_000_000)
+            try? await Task.sleep(nanoseconds:36_000_000_000)
             guard !Task.isCancelled, let self, self.ticket == key else { return }
             self.cancel()
             self.report += "\nВремя проверки истекло. Можно повторить."
@@ -1464,61 +1617,50 @@ private struct CinemaPreferences: View {
                 return
             }
             var best = CGSize.zero
-            var failed = false, mismatch = false, silent = false
             for (index,url) in urls.enumerated() {
                 guard self.ticket == key else { return }
                 self.report = detail + "\nПроверяю источник \(index+1) из \(urls.count)…"
-                let asset = AVURLAsset(url:url)
-                self.asset = asset
-                let limit = Task {
-                    try? await Task.sleep(nanoseconds:5_000_000_000)
-                    if !Task.isCancelled { asset.cancelLoading() }
+                let list = await self.manifest(url,web:web)
+                guard self.ticket == key else { return }
+                let row = "\n№\(index+1) "
+                if list["encrypted"] as? Bool == true { detail += row + "шифрованный HLS"; continue }
+                var header = ""
+                if let w = list["width"] as? Int, let h = list["height"] as? Int, w>0 {
+                    header = "HLS до \(w)×\(h) · "
+                } else if let code = list["http"] as? Int { header = "HTTP \(code) · " }
+                var attempts = [url]
+                if let raw = list["fixed"] as? String, let fixed = SiteAddress.https(raw), fixed != url {
+                    attempts.insert(fixed,at:0)
                 }
-                defer { limit.cancel() }
-                do {
-                    guard try await asset.load(.isPlayable) else { failed = true; continue }
-                    let duration = try await asset.load(.duration).seconds
-                    if blob && (!duration.isFinite || self.checkedDuration < 180 || abs(duration-self.checkedDuration)>5) {
-                        mismatch = true; continue
-                    }
-                    if self.checkedDuration > 0 && duration.isFinite && abs(duration-self.checkedDuration)>5 { mismatch = true; continue }
-                    let variants = (try? await asset.load(.variants)) ?? []
-                    var sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
-                    if sizes.isEmpty, let track = try await asset.loadTracks(withMediaType:.video).first {
-                        sizes.append(try await track.load(.naturalSize))
-                    }
+                var labels = [String]()
+                for attempt in attempts {
+                    let result = await self.test(attempt,match:blob,key:key)
                     guard self.ticket == key else { return }
-                    guard let size = sizes.max(by:{ $0.width < $1.width }), size.width.isFinite, size.height.isFinite,
-                          size.width > 0, size.height > 0, size.width < 65536, size.height < 65536 else { failed = true; continue }
-                    if blob && size.width >= 3840 && size.height >= 1440 {
-                        let group = try? await asset.loadMediaSelectionGroup(for:.audible)
-                        let audio = try? await asset.loadTracks(withMediaType:.audio)
-                        guard self.ticket == key else { return }
-                        if group?.options.isEmpty != false && audio?.isEmpty != false { silent = true; continue }
-                    }
-                    if size.width > best.width { best = size }
-                    if size.width >= 3840 && size.height >= 1440 {
-                        self.source = url
-                        self.report = detail + "\nДоступно \(Int(size.width))×\(Int(size.height))" + (variants.isEmpty ? "" : " · HLS, качество зависит от сети")
+                    labels.append(result.label)
+                    if result.size.width > best.width { best = result.size }
+                    if result.playable {
+                        self.source = attempt
+                        self.parent = url
+                        self.report = detail + row + header + result.label +
+                            (result.adaptive ? "\nКачество HLS зависит от сети." : "\nДоступна отдельная дорожка UHD.")
                         return
                     }
-                } catch { failed = true }
+                }
+                detail += row + header + labels.joined(separator:" / ")
+                self.report = detail
             }
-            guard self.ticket == key else { return }
-            if mismatch { detail += "\nИсключены потоки с другой или неизвестной длительностью." }
-            if silent { detail += "\nНайдено 4K без подтверждённой звуковой дорожки." }
             if best.width > 0 { detail += "\nМаксимум из проверенных — \(Int(best.width))×\(Int(best.height))" }
-            self.report = detail + (failed ? "\nЧасть источников недоступна AVPlayer." : "\nПодходящий поток 4K не найден.")
+            self.report = detail + "\nПоток 4K со звуком не подтверждён."
         }
     }
 
     var available: Bool { source != nil && !busy }
     func open(_ web:WKWebView) async {
-        guard let source, !busy, session == nil else { return }
+        guard let source, let parent, !busy, session == nil else { return }
         busy = true
         defer { busy = false }
         let key = ticket
-        guard let info = await read(web), ticket == key, candidates(info).contains(source),
+        guard let info = await read(web), ticket == key, candidates(info).contains(parent),
               abs((info["duration"] as? Double ?? 0)-checkedDuration)<5,
               let seconds = (try? await web.evaluateJavaScript("window.sidexHandoff('take')")) as? Double else {
             report = "Поток изменился. Повтори проверку."; self.source = nil; return

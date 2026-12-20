@@ -22,7 +22,7 @@ test -s "$dest/wily.png"
 xcrun simctl terminate "$udid" studio.sidex.player
 data="$(xcrun simctl get_app_container "$udid" studio.sidex.player data)"
 rm -f "$data/Documents/landscape.txt" "$data/Documents/portrait.txt" "$data/Documents/finish-landscape.txt"
-SIMCTL_CHILD_SIDEX_ROTATION_VIDEO="$(python3 -c 'import json; print(json.load(open("Tests/detour.json"))["movies"][0]["sources"][0])')" xcrun simctl launch "$udid" studio.sidex.player
+SIMCTL_CHILD_SIDEX_UHD_SAMPLE='https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8' SIMCTL_CHILD_SIDEX_ROTATION_VIDEO="$(python3 -c 'import json; print(json.load(open("Tests/detour.json"))["movies"][0]["sources"][0])')" xcrun simctl launch "$udid" studio.sidex.player
 for n in {1..65}; do
     if test -s "$data/Documents/landscape.txt"; then
         xcrun simctl io "$udid" screenshot "$dest/landscape.png"
@@ -34,11 +34,12 @@ for n in {1..65}; do
     fi
     sleep 1
 done
-for n in {1..28}; do
+for n in {1..48}; do
     test -s "$data/Documents/portrait.txt" && break
     sleep 1
 done
 if test -s "$data/Documents/quality.txt"; then cat "$data/Documents/quality.txt"; echo; fi
+if test -s "$data/Documents/uhd.txt"; then cat "$data/Documents/uhd.txt"; echo; fi
 for mode in landscape portrait; do
     report="$data/Documents/$mode.txt"
     if test -s "$report"; then cat "$report"; echo; fi
