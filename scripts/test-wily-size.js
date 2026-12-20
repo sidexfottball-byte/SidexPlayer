@@ -1,7 +1,6 @@
 // Run: node scripts/test-wily-size.js
 // Exercises the actual injected event script and inspects its CSS/frame updates.
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -145,35 +144,9 @@ const webFullscreen = fixture();
 webFullscreen.document.fullscreenElement = webFullscreen.video;
 webFullscreen.fire('playing');
 assert.deepEqual(webFullscreen.messages.at(-1),['',false,'webFullscreen']);
-const entry = swift.slice(swift.indexOf('.overlay(alignment:.bottom)'), swift.indexOf('.statusBarHidden(intro || client.playing)'));
-assert.match(entry, /geometry.size.width > geometry.size.height/);
-assert.match(entry, /Размер SIDEX/);
-assert.doesNotMatch(entry, /if client.playing|client.displayMode != nil|displayPulse|\.onTapGesture/);
-assert.match(entry, /pinned:voiceOver \|\| chooseDisplay \|\| showDisplayGeometry/);
-assert.match(entry, /reveal:client.displayReveal/);
-assert.match(entry, /Color\.clear\.allowsHitTesting\(false\)/);
-assert.match(entry, /\.task\(id:timing\)[\s\S]*displayControlsRevealed = true[\s\S]*guard timing.canAutoHide[\s\S]*Task.sleep\(nanoseconds:3_500_000_000\)[\s\S]*guard !Task.isCancelled[\s\S]*displayControlsRevealed = false/);
-assert.match(swift,/tap\.cancelsTouchesInView = false[\s\S]*tap\.delaysTouchesBegan = false[\s\S]*tap\.delaysTouchesEnded = false/);
-assert.match(swift,/web\.addGestureRecognizer\(displayTap\)/);
-assert.match(swift,/shouldRecognizeSimultaneouslyWith[\s\S]*gestureRecognizer === displayTap \|\| otherGestureRecognizer === displayTap/);
-assert.match(swift,/guard tap\.state == \.ended, gestureRecognizerShouldBegin\(tap\)[\s\S]*displayReveal &\+= 1/);
-const timing = swift.match(/private (struct WilyDisplayControlTiming: Equatable \{[\s\S]+?\n\})\n\nstruct PlayerHome/)[1];
-assert.match(timing,/landscape && controlsAvailable && playing && !pinned/);
-assert.match(timing,/landscape && controlsAvailable && \(revealed \|\| !canAutoHide\)/);
-const timingChecks = [
-    timing,
-    'func policy(_ landscape: Bool = true, _ available: Bool = true, _ playing: Bool = true, _ pinned: Bool = false, _ reveal: UInt = 0) -> WilyDisplayControlTiming {',
-    '    .init(landscape:landscape, controlsAvailable:available, playing:playing, pinned:pinned, reveal:reveal)',
-    '}',
-    'precondition(policy().canAutoHide)',
-    'precondition(policy().showsButton(true) && !policy().showsButton(false))',
-    'precondition(!policy(true,true,false).canAutoHide && policy(true,true,false).showsButton(false))',
-    'precondition(!policy(true,true,true,true).canAutoHide && policy(true,true,true,true).showsButton(false))',
-    'precondition(!policy(false).showsButton(true) && !policy(true,false).showsButton(true))',
-    'precondition(policy() != policy(true,true,true,false,1))'
-].join('\n');
-const policy = spawnSync('swift',['-'],{input:timingChecks,encoding:'utf8'});
-if (policy.error?.code === 'ENOENT') console.log('SKIP native visibility-policy execution: Swift unavailable here');
-else assert.equal(policy.status,0,policy.stderr || String(policy.error || 'Swift visibility policy failed'));
-assert.match(swift,/if client.canResizeVideo[\s\S]*?Проверить границы видео/);
+const home = swift.slice(swift.indexOf('struct PlayerHome: View'), swift.indexOf('private struct WilySurface'));
+assert.doesNotMatch(home, /Размер SIDEX|wily-sidex-display|confirmationDialog|showDisplayGeometry/);
+assert.doesNotMatch(swift, /WilyDisplayControlTiming|displayReveal|displayTap|revealDisplayControls|UITapGestureRecognizer/);
+assert.match(swift, /gesture\.numberOfTouchesRequired = 2[\s\S]*web\.addGestureRecognizer\(gesture\)/);
+assert.match(swift, /WilySurface\(client:client\)\s*\.ignoresSafeArea\(\.container,edges:client\.playing \? \.all : \[\]\)/);
 console.log('PASS Wily size: 17pt gap restored to bottom in Fit/Height, Fill and exit; system/unusable layouts remain untouched');
