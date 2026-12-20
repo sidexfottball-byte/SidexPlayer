@@ -3,6 +3,10 @@ options:
   bundleIdPrefix: com.sidex
   deploymentTarget:
     iOS: "16.0"
+packages:
+  SwiftOGG:
+    url: https://github.com/element-hq/swift-ogg
+    from: 0.0.4
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -17,6 +21,7 @@ targets:
       - Shared
     dependencies:
       - target: SidexWidget
+      - package: SwiftOGG
     entitlements:
       path: SidexPlayer/SidexPlayer.entitlements
       properties:
@@ -47,7 +52,20 @@ targets:
           - CFBundleTypeName: Audio
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.audio, public.mp3, public.mpeg-4-audio, com.microsoft.waveform-audio, org.xiph.flac]
+            LSItemContentTypes: [public.audio, public.mp3, public.mpeg-4-audio, com.microsoft.waveform-audio, org.xiph.flac, org.xiph.ogg-audio, org.xiph.opus]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.xiph.ogg-audio
+            UTTypeDescription: Ogg Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [ogg, oga]
+              public.mime-type: [audio/ogg]
+          - UTTypeIdentifier: org.xiph.opus
+            UTTypeDescription: Opus Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [opus]
+              public.mime-type: [audio/opus]
 
   SidexWidget:
     type: app-extension

@@ -9,6 +9,7 @@ struct RecorderView: View {
     @State private var showName = false
     @State private var nameText = ""
     @State private var deleteTrack: Track?
+    @State private var shareItem: ShareItem?
     @State private var renameID: UUID?
     @State private var showRename = false
     @State private var renameText = ""
@@ -92,6 +93,14 @@ struct RecorderView: View {
                                 }
                                 .tint(Theme.ink)
                             }
+                            .swipeActions(edge: .leading) {
+                                Button {
+                                    if let url = library.shareURL(for: t) { shareItem = ShareItem(url: url) }
+                                } label: {
+                                    Label("Поделиться", systemImage: "square.and.arrow.up")
+                                }
+                                .tint(Theme.red)
+                            }
                     }
                 }
             }
@@ -122,6 +131,7 @@ struct RecorderView: View {
                 library.rename(id, to: name)
                 if let t = library.track(id) { player.trackRenamed(t) }
             }
+            .shareSheet($shareItem)
             .miniPlayerInset()
         }
     }

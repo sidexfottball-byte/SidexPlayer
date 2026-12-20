@@ -12,6 +12,7 @@ struct LibraryView: View {
     @State private var showImporter = false
     @State private var importFolder = false
     @State private var showSettings = false
+    @State private var shareItem: ShareItem?
 
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -26,7 +27,7 @@ struct LibraryView: View {
 
     static let audioTypes: [UTType] = {
         var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff]
-        for ext in ["flac", "m4a", "aac", "caf", "alac"] {
+        for ext in ["flac", "m4a", "aac", "caf", "alac", "ogg", "oga", "opus"] {
             if let t = UTType(filenameExtension: ext) { types.append(t) }
         }
         return types
@@ -99,6 +100,9 @@ struct LibraryView: View {
                                       systemImage: library.isFavorite(t) ? "heart.slash" : "heart")
                             }
                             Button { playlistTrack = t } label: { Label("Добавить в плейлист", systemImage: "text.badge.plus") }
+                            Button {
+                                if let url = library.shareURL(for: t) { shareItem = ShareItem(url: url) }
+                            } label: { Label("Поделиться", systemImage: "square.and.arrow.up") }
                             Button { startRename(t) } label: { Label("Переименовать", systemImage: "pencil") }
                             Button(role: .destructive) { deleteTrack = t } label: { Label("Удалить", systemImage: "trash") }
                         }
@@ -169,6 +173,7 @@ struct LibraryView: View {
             }
             .sheet(item: $playlistTrack) { t in AddToPlaylistSheet(trackIDs: [t.id]) }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .shareSheet($shareItem)
             .confirmationDialog("Удалить трек?", isPresented: deleteBinding, titleVisibility: .visible, presenting: deleteTrack) { t in
                 Button("Удалить «\(t.title)»", role: .destructive) {
                     player.trackDeleted(t.id)

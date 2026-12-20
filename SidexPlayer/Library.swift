@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import SwiftOGG
 
 @MainActor
 final class Library: ObservableObject {
@@ -96,12 +97,24 @@ final class Library: ObservableObject {
         defer { isImporting = false }
         for src in urls {
             let access = src.startAccessingSecurityScopedResource()
-            let ext = src.pathExtension.isEmpty ? "m4a" : src.pathExtension.lowercased()
+            let srcExt = src.pathExtension.lowercased()
+            let isOgg = Library.oggExtensions.contains(srcExt)
+            let ext = isOgg ? "m4a" : (srcExt.isEmpty ? "m4a" : srcExt)
             let name = UUID().uuidString + "." + ext
             let dest = Storage.mediaDir.appendingPathComponent(name)
-            let ok = await Task.detached { Library.coordinatedCopy(from: src, to: dest) }.value
+            let ok: Bool
+            if isOgg {
+                // Telegram voice notes are Ogg/Opus, which iOS can't play: convert to m4a.
+                ok = await Task.detached { Library.convertOgg(from: src, to: dest) }.value
+            } else {
+                ok = await Task.detached { Library.coordinatedCopy(from: src, to: dest) }.value
+            }
             if access { src.stopAccessingSecurityScopedResource() }
-            guard ok else { continue }
+            if src.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: src) }
+            guard ok else {
+                if isOgg { downloadError = "Не удалось открыть «\(src.lastPathComponent)»" }
+                continue
+            }
 
             let meta = await Library.metadata(for: dest)
             var artName: String?
@@ -112,7 +125,8 @@ final class Library: ObservableObject {
             let fallback = src.deletingPathExtension().lastPathComponent
             let title = (meta.title?.isEmpty == false) ? meta.title! : fallback
             tracks.append(Track(id: UUID(), title: title, artist: meta.artist, fileName: name,
-                                artworkFileName: artName, kind: .music, dateAdded: Date(), duration: meta.duration))
+                                artworkFileName: artName, kind: isOgg ? .voice : .music, dateAdded: Date(),
+                                duration: meta.duration))
             save()
         }
     }
@@ -229,7 +243,8 @@ final class Library: ObservableObject {
 
     // MARK: - Folder import
 
-    static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac", "m4b", "mp4"]
+    static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac", "m4b", "mp4", "ogg", "oga", "opus"]
+    static let oggExtensions: Set<String> = ["ogg", "oga", "opus"]
 
     func importFolder(_ folder: URL) async {
         let access = folder.startAccessingSecurityScopedResource()
@@ -367,6 +382,38 @@ final class Library: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    nonisolated static func convertOgg(from src: URL, to dest: URL) -> Bool {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ogg")
+        guard coordinatedCopy(from: src, to: tmp) else { return false }
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        do {
+            try OGGConverter.convertOpusOGGToM4aFile(src: tmp, dest: dest)
+            return FileManager.default.fileExists(atPath: dest.path)
+        } catch {
+            try? FileManager.default.removeItem(at: dest)
+            return false
+        }
+    }
+
+    /// A copy of the track with a readable file name, for sharing to Telegram and other apps.
+    func shareURL(for t: Track) -> URL? {
+        guard t.remoteURL == nil, FileManager.default.fileExists(atPath: t.fileURL.path) else { return nil }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let bad = CharacterSet(charactersIn: "/\\:?*\"<>|")
+        var base = t.title.components(separatedBy: bad).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if base.isEmpty { base = "SidexPlayer" }
+        let ext = t.fileURL.pathExtension.isEmpty ? "m4a" : t.fileURL.pathExtension
+        let url = dir.appendingPathComponent(base).appendingPathExtension(ext)
+        do {
+            try FileManager.default.copyItem(at: t.fileURL, to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
 
     nonisolated static func coordinatedCopy(from src: URL, to dest: URL) -> Bool {
         var ok = false

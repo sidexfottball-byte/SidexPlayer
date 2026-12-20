@@ -9,6 +9,7 @@ struct NowPlayingView: View {
     @State private var showEQ = UserDefaults.standard.bool(forKey: "eq")
     @State private var showText = UserDefaults.standard.bool(forKey: "showtext")
     @State private var dragOffset: CGFloat = 0
+    @State private var shareItem: ShareItem?
     @AppStorage("playerStyle") private var playerStyle = "vinyl"
     @AppStorage("visualizer") private var visualizerOn = true
 
@@ -101,6 +102,7 @@ struct NowPlayingView: View {
             }
         }
         .sheet(isPresented: $showEQ) { EqualizerView() }
+        .shareSheet($shareItem)
         .onChange(of: player.current == nil) { isNil in
             if isNil { dismiss() }
         }
@@ -243,8 +245,11 @@ struct NowPlayingView: View {
                 Label(player.crossfade > 0 ? "Кроссфейд: \(Int(player.crossfade)) сек" : "Кроссфейд",
                       systemImage: "arrow.triangle.merge")
             }
-            if player.current?.remoteURL == nil {
+            if let t = player.current, t.remoteURL == nil {
                 Button { showAddToPlaylist = true } label: { Label("В плейлист", systemImage: "text.badge.plus") }
+                Button {
+                    if let url = library.shareURL(for: t) { shareItem = ShareItem(url: url) }
+                } label: { Label("Поделиться", systemImage: "square.and.arrow.up") }
             }
         } label: {
             Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(paperText)

@@ -235,3 +235,35 @@ struct AddToPlaylistSheet: View {
         .presentationDetents([.medium, .large])
     }
 }
+
+/// System share sheet (Telegram, Messages, Files…).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+struct ShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ShareTrackModifier: ViewModifier {
+    @Binding var item: ShareItem?
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $item) { s in
+            ShareSheet(items: [s.url])
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+    }
+}
+
+extension View {
+    func shareSheet(_ item: Binding<ShareItem?>) -> some View { modifier(ShareTrackModifier(item: item)) }
+}
