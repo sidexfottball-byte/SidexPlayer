@@ -7,6 +7,7 @@ struct Film: Identifiable, Codable, Hashable {
     let poster: String?
     let ultraHD: String?
     var runtimeSeconds: Int? = nil
+    var voices: [String]? = nil
     var series: String? = nil
     var season: Int? = nil
     var episode: Int? = nil
@@ -222,5 +223,74 @@ extension Film {
     }
     var detailMetadata: String {
         [year > 0 ? String(year) : nil, country, timeLabel].compactMap { $0 }.joined(separator:"  ·  ")
+    }
+}
+
+enum ARDFilms {
+    static let endpoint = "https://mediathekviewweb.de/api/query"
+    static let key = "ard-feature-v1"
+    struct Response: Decodable {
+        struct Page: Decodable { let results: [Row] }
+        let result: Page
+    }
+    struct Row: Decodable {
+        let channel, title, description, url_website: String
+        let duration: Int
+        let url_video, url_video_low, url_video_hd: String?
+    }
+    struct Variant {
+        let title, voice, country: String
+        let year: Int
+        let row: Row
+        let links: [String]
+    }
+
+    static func parse(_ data: Data) throws -> [Film] {
+        let rows = try JSONDecoder().decode(Response.self,from:data).result.results
+        var groups = [String:[Variant]]()
+        var ids = [String]()
+        let now = Calendar.current.component(.year,from:Date())
+        let pattern = try NSRegularExpression(pattern:#"^Spielfilm\s+([\p{L} /,.-]{2,80}?)\s+(20[12]\d)\b"#)
+        for row in rows where row.channel == "ARD" && (4200...18000).contains(row.duration) {
+            let desc = row.description as NSString
+            guard let m = pattern.firstMatch(in:row.description,range:NSRange(location:0,length:desc.length)),
+                  let year = Int(desc.substring(with:m.range(at:2))), year <= now else { continue }
+            let country = desc.substring(with:m.range(at:1))
+            guard country.range(of:"Russland|Russisch|Usbek|Uzbek|Sowjet|UdSSR",options:[.regularExpression,.caseInsensitive]) == nil else { continue }
+            var name = row.title
+            if name.hasSuffix("(Gebärdensprache)") { continue }
+            var voice = "Немецкая"
+            for (suffix,label) in [(" (Originalversion)","Оригинал"),(" (Audiodeskription)","Тифлокомментарий"),(" (AD)","Тифлокомментарий")] where name.hasSuffix(suffix) {
+                name.removeLast(suffix.count)
+                voice = label
+                break
+            }
+            name = name.trimmingCharacters(in:.whitespacesAndNewlines)
+            let links = [row.url_video,row.url_video_hd,row.url_video_low].compactMap { raw -> String? in
+                guard let raw, let u = DirectSource.parse(raw), u.host == "ctv-videos.daserste.de",
+                      u.port == nil, u.pathExtension.lowercased() == "mp4" else { return nil }
+                return u.absoluteString
+            }
+            guard !links.isEmpty, !name.isEmpty else { continue }
+            let id = "feed:ard:\(year):\(name)"
+            if groups[id] == nil { ids.append(id) }
+            groups[id,default:[]].append(Variant(title:name,voice:voice,country:country,year:year,row:row,links:links))
+        }
+        return ids.compactMap { id -> Film? in
+            guard let group = groups[id], let main = group.first(where:{ $0.voice == "Немецкая" }) else { return nil }
+            var sources = [String](), voices = [String]()
+            for part in [main] + group where abs(part.row.duration - main.row.duration) <= 2 && !voices.contains(part.voice) {
+                for link in part.links where !sources.contains(link) {
+                    sources.append(link)
+                    voices.append(part.voice)
+                }
+            }
+            let row = main.row
+            return Film(id:id,title:main.title,original:main.title,genre:"Кино ARD",country:main.country,
+                        blurb:String(row.description.prefix(1200)),credit:"ARD · MediathekView",
+                        sourcePage:SiteAddress.https(row.url_website)?.absoluteString ?? "",licensePage:"",icon:"film",
+                        year:main.year,minutes:row.duration/60,sources:sources,poster:nil,ultraHD:nil,
+                        runtimeSeconds:row.duration,voices:voices)
+        }
     }
 }

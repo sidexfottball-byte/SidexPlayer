@@ -44,6 +44,7 @@ struct CatalogView: View {
                     } else if library.films.isEmpty {
                         VStack(alignment:.leading,spacing:12) {
                             Text("Каталог пуст").font(.title2.bold())
+                            ARDPicker()
                             Text("Добавь свою прямую ссылку на фильм или подключи каталог.").foregroundStyle(.secondary)
                             NavigationLink { ImportsView() } label: {
                                 Label("Добавить источник",systemImage:"plus.circle")
@@ -97,6 +98,25 @@ struct CatalogView: View {
         }
 #if DEBUG && targetEnvironment(simulator)
         .task {
+            if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] == "ARD" {
+                do {
+                    let films = try await ARDFilms.fetch()
+                    let candidates = films.filter { film in
+                        film.sources.first?.contains("/int/") == true &&
+                        film.voices?.filter({ $0 == "Оригинал" }).count == 3 &&
+                        film.voices?.filter({ $0 == "Немецкая" }).count == 3
+                    }
+                    guard let first = try await ARDFilms.available(Array(candidates.prefix(4))).first else {
+                        throw ImportProblem.invalidCatalog
+                    }
+                    print("ARD",films.count,first.title)
+                    start(first)
+                } catch {
+                    let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")
+                    try? "FAIL ARD catalog: \(error)\n".write(to:report,atomically:true,encoding:.utf8)
+                }
+                return
+            }
             guard let raw = ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"],
                   let url = URL(string:"https://test.invalid/feed.json"),
                   let shelf = try? CatalogImport.shelf(from:Data(raw.utf8),at:url,name:"CI"),
