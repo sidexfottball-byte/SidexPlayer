@@ -8,6 +8,7 @@ struct Film: Identifiable, Codable, Hashable {
     let ultraHD: String?
     var runtimeSeconds: Int? = nil
     var voices: [String]? = nil
+    var heights: [Int]? = nil
     var series: String? = nil
     var season: Int? = nil
     var episode: Int? = nil
@@ -30,6 +31,12 @@ struct Film: Identifiable, Codable, Hashable {
 enum StreamRoute {
     static func startIndex(voices: [String], preferred: String) -> Int {
         voices.firstIndex(of:preferred) ?? 0
+    }
+
+    static func preferredSource(indices: [Int], heights: [Int], target: Int) -> Int? {
+        guard target > 0, indices.allSatisfy({ heights.indices.contains($0) }) else { return indices.first }
+        return indices.filter { heights[$0] <= target }.max { heights[$0] < heights[$1] }
+            ?? indices.min { heights[$0] < heights[$1] }
     }
 
     static func order(count: Int, startingAt first: Int) -> [Int] {
@@ -72,7 +79,11 @@ struct WatchMark: Codable, Equatable {
 }
 
 enum Catalog {
+    static let feed = URL(string:"https://raw.githubusercontent.com/sidexfottball-byte/SidexPlayer/astra/6-3-handoff/cinema.json")!
     static func read(_ data: Data) throws -> [Film] {
+        if let first = data.first(where:{ $0 > 32 }), first == 123 {
+            return try CatalogImport.shelf(from:data,at:feed,name:"SIDEX Кино").films
+        }
         let rows = try JSONDecoder().decode([Film].self, from: data)
         guard Set(rows.map(\.id)).count == rows.count,
               rows.allSatisfy({ !$0.id.isEmpty && !$0.urls.isEmpty && $0.urls.count == $0.sources.count && !$0.country.isEmpty }) else {
@@ -156,6 +167,7 @@ enum CatalogImport {
         let year, minutes: Int?
         let sources: [String]
         let russianVoices: [String]?
+        let heights: [Int]?
         let poster: String?
     }
 
@@ -192,6 +204,11 @@ enum CatalogImport {
                   let country = country(for:f.country), (1...(f.russianVoices == nil ? 6 : 36)).contains(f.sources.count) else { throw ImportProblem.invalidCatalog }
             let urls = f.sources.compactMap(DirectSource.parse).map(\.absoluteString)
             guard urls.count == f.sources.count, Set(urls).count == urls.count else { throw ImportProblem.invalidCatalog }
+            if let heights = f.heights {
+                guard heights.count == urls.count, heights.allSatisfy({ (1...16384).contains($0) }) else {
+                    throw ImportProblem.invalidCatalog
+                }
+            }
             let studios = f.russianVoices?.map { $0.trimmingCharacters(in:.whitespacesAndNewlines) }
             if let studios {
                 guard studios.count == urls.count, studios.allSatisfy({ (1...80).contains($0.count) }) else {
@@ -211,7 +228,7 @@ enum CatalogImport {
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
                         minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:SiteAddress.https(f.poster ?? "")?.absoluteString, ultraHD:nil,
-                        voices:studios, series:series, season:f.season, episode:f.episode)
+                        voices:studios, heights:f.heights, series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
         return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)

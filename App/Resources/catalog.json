@@ -1,1 +1,617 @@
-[]
+{
+  "version": 1,
+  "movies": [
+    {
+      "id": "hits0-12",
+      "title": "Emesis Blue",
+      "original": "Emesis Blue",
+      "country": "US",
+      "year": 2023,
+      "minutes": 110,
+      "genre": "Триллер",
+      "sources": [
+        "https://archive.org/download/archive-WatchmanVoice-youtube-channel/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6.ia.mp4",
+        "https://archive.org/download/archive-WatchmanVoice-youtube-channel/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6.mp4",
+        "https://archive.org/download/archive-BreadMaslo-youtube-channel/Bread-Maslo/2023-03/20230304%20-%20Bread-Maslo-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90/20230304%20-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90.ia.mp4",
+        "https://archive.org/download/archive-BreadMaslo-youtube-channel/Bread-Maslo/2023-03/20230304%20-%20Bread-Maslo-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90/20230304%20-%20EMESIS%20BLUE%20SFM%20-%20%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%90%D0%AF%20%D0%9E%D0%97%D0%92%D0%A3%D0%A7%D0%9A%D0%90.mp4"
+      ],
+      "russianVoices": [
+        "Watchman Voice",
+        "Watchman Voice",
+        "Bread Maslo",
+        "Bread Maslo"
+      ],
+      "heights": [
+        480,
+        1080,
+        480,
+        2160
+      ],
+      "poster": "https://archive.org/download/archive-WatchmanVoice-youtube-channel/archive-WatchmanVoice-youtube-channel.thumbs/Watchman-Voice/2026-09/20260906%20-%20Watchman-Voice-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6/20260906%20-%20Team%20Fortress%202%EF%BC%9A%20Emesis%20Blue%20-%20%20%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B4%D1%83%D0%B1%D0%BB%D1%8F%D0%B6_000780.jpg",
+      "credit": "Internet Archive · Emesis Blue",
+      "sourcePage": "https://archive.org/details/archive-WatchmanVoice-youtube-channel"
+    },
+    {
+      "id": "hits1-6",
+      "title": "Человек-паук",
+      "original": "Spider-Man",
+      "country": "US",
+      "year": 2002,
+      "minutes": 121,
+      "genre": "Боевик",
+      "sources": [
+        "https://archive.org/download/chelovek-pauk-2002-divx-rus/VideoOut.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        384
+      ],
+      "poster": "https://archive.org/download/chelovek-pauk-2002-divx-rus/chelovek-pauk-2002-divx-rus.thumbs/VideoOut_000835.jpg",
+      "credit": "Internet Archive · Spider-Man",
+      "sourcePage": "https://archive.org/details/chelovek-pauk-2002-divx-rus"
+    },
+    {
+      "id": "hits0-19",
+      "title": "Мадагаскар 2",
+      "original": "Madagascar: Escape 2 Africa",
+      "country": "US",
+      "year": 2008,
+      "minutes": 86,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/madagaskar.-2.2008.-d.-tc/Madagaskar.2.2008.D.TC.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        384
+      ],
+      "poster": "https://archive.org/download/madagaskar.-2.2008.-d.-tc/madagaskar.-2.2008.-d.-tc.thumbs/Madagaskar.2.2008.D.TC_000834.jpg",
+      "credit": "Internet Archive · Madagascar: Escape 2 Africa",
+      "sourcePage": "https://archive.org/details/madagaskar.-2.2008.-d.-tc"
+    },
+    {
+      "id": "hits0-17",
+      "title": "Механик",
+      "original": "The Mechanic",
+      "country": "US",
+      "year": 2011,
+      "minutes": 81,
+      "genre": "Боевик",
+      "sources": [
+        "https://archive.org/download/mehanik-2010/Mehanik.2010.D.CAMRip.ELEKTRI4KA.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        304
+      ],
+      "poster": "https://archive.org/download/mehanik-2010/mehanik-2010.thumbs/Mehanik.2010.D.CAMRip.ELEKTRI4KA_000834.jpg",
+      "credit": "Internet Archive · The Mechanic",
+      "sourcePage": "https://archive.org/details/mehanik-2010"
+    },
+    {
+      "id": "hits1-21",
+      "title": "Шрек 2",
+      "original": "Shrek 2",
+      "country": "US",
+      "year": 2004,
+      "minutes": 82,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/sherk-2-2004-divx-rus-dub/VideoOut.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        288
+      ],
+      "poster": "https://archive.org/download/sherk-2-2004-divx-rus-dub/sherk-2-2004-divx-rus-dub.thumbs/VideoOut_000838.jpg",
+      "credit": "Internet Archive · Shrek 2",
+      "sourcePage": "https://archive.org/details/sherk-2-2004-divx-rus-dub"
+    },
+    {
+      "id": "hits0-5",
+      "title": "Сезон убийц",
+      "original": "Killing Season",
+      "country": "US",
+      "year": 2013,
+      "minutes": 91,
+      "genre": "Триллер",
+      "sources": [
+        "https://archive.org/download/sezon-ybiic-2013-russian-dub/Sezon_ybiic_2013%5BBOBFILM.NET%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        400
+      ],
+      "poster": "https://archive.org/download/sezon-ybiic-2013-russian-dub/sezon-ybiic-2013-russian-dub.thumbs/Sezon_ybiic_2013%5BBOBFILM.NET%5D_000834.jpg",
+      "credit": "Internet Archive · Killing Season",
+      "sourcePage": "https://archive.org/details/sezon-ybiic-2013-russian-dub"
+    },
+    {
+      "id": "hits0-18",
+      "title": "Скуби-Ду",
+      "original": "Scooby-Doo",
+      "country": "US",
+      "year": 2002,
+      "minutes": 84,
+      "genre": "Комедия",
+      "sources": [
+        "https://archive.org/download/scooby_doo_movie_rus_voice/scooby.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        352
+      ],
+      "poster": "https://archive.org/download/scooby_doo_movie_rus_voice/scooby_doo_movie_rus_voice.thumbs/scooby_000839.jpg",
+      "credit": "Internet Archive · Scooby-Doo",
+      "sourcePage": "https://archive.org/details/scooby_doo_movie_rus_voice"
+    },
+    {
+      "id": "hits0-8",
+      "title": "Риддик",
+      "original": "Riddick",
+      "country": "US",
+      "year": 2013,
+      "minutes": 114,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/riddik-3d-2013/Riddik_3d_2013_webdlrip%5BBOBFILM.NET%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        400
+      ],
+      "poster": "https://archive.org/download/riddik-3d-2013/riddik-3d-2013.thumbs/Riddik_3d_2013_webdlrip%5BBOBFILM.NET%5D_000835.jpg",
+      "credit": "Internet Archive · Riddick",
+      "sourcePage": "https://archive.org/details/riddik-3d-2013"
+    },
+    {
+      "id": "hits1-3",
+      "title": "Нас приняли!",
+      "original": "Accepted",
+      "country": "US",
+      "year": 2006,
+      "minutes": 89,
+      "genre": "Комедия",
+      "sources": [
+        "https://archive.org/download/accepted-2006-russian-version/%D0%9D%D0%B0%D1%81%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D0%BB%D0%B8.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        272
+      ],
+      "poster": "https://archive.org/download/accepted-2006-russian-version/accepted-2006-russian-version.thumbs/%D0%9D%D0%B0%D1%81%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D0%BB%D0%B8_000836.jpg",
+      "credit": "Internet Archive · Accepted",
+      "sourcePage": "https://archive.org/details/accepted-2006-russian-version"
+    },
+    {
+      "id": "hits1-24",
+      "title": "Вавилон нашей эры",
+      "original": "Babylon A.D.",
+      "country": "FR",
+      "year": 2008,
+      "minutes": 90,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/20260925_1069/Vavilon.2008.P.DVDRip.KINODOME.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        272
+      ],
+      "poster": "https://archive.org/download/20260925_1069/20260925_1069.thumbs/Vavilon.2008.P.DVDRip.KINODOME_000780.jpg",
+      "credit": "Internet Archive · Babylon A.D.",
+      "sourcePage": "https://archive.org/details/20260925_1069"
+    },
+    {
+      "id": "hits0-6",
+      "title": "Приключения Десперо",
+      "original": "The Tale of Despereaux",
+      "country": "US",
+      "year": 2008,
+      "minutes": 83,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/desperados.2008.d.ts.elektri4ka/Desperados.2008.D.TS.ELEKTRI4KA.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        256
+      ],
+      "poster": "https://archive.org/download/desperados.2008.d.ts.elektri4ka/desperados.2008.d.ts.elektri4ka.thumbs/Desperados.2008.D.TS.ELEKTRI4KA_000780.jpg",
+      "credit": "Internet Archive · The Tale of Despereaux",
+      "sourcePage": "https://archive.org/details/desperados.2008.d.ts.elektri4ka"
+    },
+    {
+      "id": "hits0-15",
+      "title": "День, когда Земля остановилась",
+      "original": "The Day the Earth Stood Still",
+      "country": "US",
+      "year": 2008,
+      "minutes": 99,
+      "genre": "Фантастика",
+      "sources": [
+        "https://archive.org/download/den-kogda-zemlya-ostanovilas/%D0%B4%D0%B5%D0%BD%D1%8C%20%D0%BA%D0%BE%D0%B3%D0%B4%D0%B0%20%D0%B7%D0%B5%D0%BC%D0%BB%D1%8F%20%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%B8%D0%BB%D0%B0%D1%81%D1%8C.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        256
+      ],
+      "poster": "https://archive.org/download/den-kogda-zemlya-ostanovilas/den-kogda-zemlya-ostanovilas.thumbs/%D0%B4%D0%B5%D0%BD%D1%8C%20%D0%BA%D0%BE%D0%B3%D0%B4%D0%B0%20%D0%B7%D0%B5%D0%BC%D0%BB%D1%8F%20%D0%BE%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%B8%D0%BB%D0%B0%D1%81%D1%8C_000835.jpg",
+      "credit": "Internet Archive · The Day the Earth Stood Still",
+      "sourcePage": "https://archive.org/details/den-kogda-zemlya-ostanovilas"
+    },
+    {
+      "id": "hits0-1",
+      "title": "Где моя тачка, чувак?",
+      "original": "Dude, Where’s My Car?",
+      "country": "US",
+      "year": 2000,
+      "minutes": 83,
+      "genre": "Комедия",
+      "sources": [
+        "https://archive.org/download/gde-moia-tachka-chuvak-2000-dvdrip/Gde_moia_tachka_chuvak_2000_dvdrip%5BBOBFILM.NET%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        360
+      ],
+      "poster": "https://archive.org/download/gde-moia-tachka-chuvak-2000-dvdrip/gde-moia-tachka-chuvak-2000-dvdrip.thumbs/Gde_moia_tachka_chuvak_2000_dvdrip%5BBOBFILM.NET%5D_000838.jpg",
+      "credit": "Internet Archive · Dude, Where’s My Car?",
+      "sourcePage": "https://archive.org/details/gde-moia-tachka-chuvak-2000-dvdrip"
+    },
+    {
+      "id": "hits0-11",
+      "title": "Заколдованная Элла",
+      "original": "Ella Enchanted",
+      "country": "US",
+      "year": 2004,
+      "minutes": 96,
+      "genre": "Фэнтези",
+      "sources": [
+        "https://archive.org/download/zakaldovannaya-ella-2004-russian-dub/%D0%97%D0%B0%D0%BA%D0%BE%D0%BB%D0%B4%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%B0%D1%8F%20%D0%AD%D0%BB%D0%BB%D0%B0.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        320
+      ],
+      "poster": "https://archive.org/download/zakaldovannaya-ella-2004-russian-dub/zakaldovannaya-ella-2004-russian-dub.thumbs/%D0%97%D0%B0%D0%BA%D0%BE%D0%BB%D0%B4%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%B0%D1%8F%20%D0%AD%D0%BB%D0%BB%D0%B0_000835.jpg",
+      "credit": "Internet Archive · Ella Enchanted",
+      "sourcePage": "https://archive.org/details/zakaldovannaya-ella-2004-russian-dub"
+    },
+    {
+      "id": "hits1-41",
+      "title": "Али Джи в парламенте",
+      "original": "Ali G Indahouse",
+      "country": "GB",
+      "year": 2002,
+      "minutes": 85,
+      "genre": "Комедия",
+      "sources": [
+        "https://archive.org/download/ali-g-indahouse-2002-720p-hdtv/Ali.G.Indahouse.2002.720p.HDTV.DD5.1.x264-dxva.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/ali-g-indahouse-2002-720p-hdtv/ali-g-indahouse-2002-720p-hdtv.thumbs/Ali.G.Indahouse.2002.720p.HDTV.DD5.1.x264-dxva_000780.jpg",
+      "credit": "Internet Archive · Ali G Indahouse",
+      "sourcePage": "https://archive.org/details/ali-g-indahouse-2002-720p-hdtv"
+    },
+    {
+      "id": "rus1-4-1",
+      "title": "Серия 1",
+      "original": "Spider-Man: The Animated Series",
+      "country": "US",
+      "year": 1994,
+      "minutes": 19,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/spider-man-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x01%20%2801%29%20Night%20of%20the%20Lizard%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/spider-man-the-animated-series-russian-dub/spider-man-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x01%20%2801%29%20Night%20of%20the%20Lizard%20%5BDVDRip%5D_000778.jpg",
+      "credit": "Internet Archive · Spider-Man: The Animated Series",
+      "sourcePage": "https://archive.org/details/spider-man-the-animated-series-russian-dub",
+      "series": "Человек-паук",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "rus1-4-2",
+      "title": "Серия 2",
+      "original": "Spider-Man: The Animated Series",
+      "country": "US",
+      "year": 1994,
+      "minutes": 20,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/spider-man-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x02%20%2802%29%20The%20Sting%20of%20the%20Scorpion%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/spider-man-the-animated-series-russian-dub/spider-man-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x01%20%2801%29%20Night%20of%20the%20Lizard%20%5BDVDRip%5D_000778.jpg",
+      "credit": "Internet Archive · Spider-Man: The Animated Series",
+      "sourcePage": "https://archive.org/details/spider-man-the-animated-series-russian-dub",
+      "series": "Человек-паук",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "rus1-4-3",
+      "title": "Серия 3",
+      "original": "Spider-Man: The Animated Series",
+      "country": "US",
+      "year": 1994,
+      "minutes": 20,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/spider-man-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x03%20%2803%29%20The%20Spider%20Slayer%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/spider-man-the-animated-series-russian-dub/spider-man-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20Spider-Man%20TAS%201x01%20%2801%29%20Night%20of%20the%20Lizard%20%5BDVDRip%5D_000778.jpg",
+      "credit": "Internet Archive · Spider-Man: The Animated Series",
+      "sourcePage": "https://archive.org/details/spider-man-the-animated-series-russian-dub",
+      "series": "Человек-паук",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "hits1-15-1",
+      "title": "Серия 1",
+      "original": "X-Men",
+      "country": "US",
+      "year": 1992,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/x-men-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x01%20%2801%29%20Night%20of%20the%20Sentinels%20-%20Part%201%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/x-men-the-animated-series-russian-dub/x-men-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x05%20%2805%29%20Captive%20Hearts%20%5BDVDRip%5D_000814.jpg",
+      "credit": "Internet Archive · X-Men",
+      "sourcePage": "https://archive.org/details/x-men-the-animated-series-russian-dub",
+      "series": "Люди Икс",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "hits1-15-2",
+      "title": "Серия 2",
+      "original": "X-Men",
+      "country": "US",
+      "year": 1992,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/x-men-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x02%20%2802%29%20Night%20of%20the%20Sentinels%20-%20Part%202%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/x-men-the-animated-series-russian-dub/x-men-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x05%20%2805%29%20Captive%20Hearts%20%5BDVDRip%5D_000814.jpg",
+      "credit": "Internet Archive · X-Men",
+      "sourcePage": "https://archive.org/details/x-men-the-animated-series-russian-dub",
+      "series": "Люди Икс",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "hits1-15-3",
+      "title": "Серия 3",
+      "original": "X-Men",
+      "country": "US",
+      "year": 1992,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/x-men-the-animated-series-russian-dub/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x03%20%2803%29%20Enter%20Magneto%20%5BDVDRip%5D.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/x-men-the-animated-series-russian-dub/x-men-the-animated-series-russian-dub.thumbs/%5BSOFCJ-Raws%5D%20X-Men%20TAS%201x05%20%2805%29%20Captive%20Hearts%20%5BDVDRip%5D_000814.jpg",
+      "credit": "Internet Archive · X-Men",
+      "sourcePage": "https://archive.org/details/x-men-the-animated-series-russian-dub",
+      "series": "Люди Икс",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "hits1-36-1",
+      "title": "Серия 1",
+      "original": "Totally Spies!",
+      "country": "FR",
+      "year": 2001,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/totally-spies-5-seasons-russian-dub/TSpi%20-%20001.%20A%20Thing%20for%20Musicians%20%28RU%2CEN%29%20%28www.disneyjazz.net%29.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/totally-spies-5-seasons-russian-dub/totally-spies-5-seasons-russian-dub.thumbs/TSpi%20-%20007.%20The%20Fugitives%20%28RU%2CEN%29%20%28www.disneyjazz.net%29_001219.jpg",
+      "credit": "Internet Archive · Totally Spies!",
+      "sourcePage": "https://archive.org/details/totally-spies-5-seasons-russian-dub",
+      "series": "Тотали Спайс!",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "hits1-36-2",
+      "title": "Серия 2",
+      "original": "Totally Spies!",
+      "country": "FR",
+      "year": 2001,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/totally-spies-5-seasons-russian-dub/TSpi%20-%20002.%20The%20New%20Jerry%20%28RU%2CEN%29%20%28www.disneyjazz.net%29.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/totally-spies-5-seasons-russian-dub/totally-spies-5-seasons-russian-dub.thumbs/TSpi%20-%20007.%20The%20Fugitives%20%28RU%2CEN%29%20%28www.disneyjazz.net%29_001219.jpg",
+      "credit": "Internet Archive · Totally Spies!",
+      "sourcePage": "https://archive.org/details/totally-spies-5-seasons-russian-dub",
+      "series": "Тотали Спайс!",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "hits1-36-3",
+      "title": "Серия 3",
+      "original": "Totally Spies!",
+      "country": "FR",
+      "year": 2001,
+      "minutes": 21,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/totally-spies-5-seasons-russian-dub/TSpi%20-%20003.%20The%20Get%20Away%20%28RU%2CEN%29%20%28www.disneyjazz.net%29.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        480
+      ],
+      "poster": "https://archive.org/download/totally-spies-5-seasons-russian-dub/totally-spies-5-seasons-russian-dub.thumbs/TSpi%20-%20007.%20The%20Fugitives%20%28RU%2CEN%29%20%28www.disneyjazz.net%29_001219.jpg",
+      "credit": "Internet Archive · Totally Spies!",
+      "sourcePage": "https://archive.org/details/totally-spies-5-seasons-russian-dub",
+      "series": "Тотали Спайс!",
+      "season": 1,
+      "episode": 3
+    },
+    {
+      "id": "hits0-13-1",
+      "title": "Серия 1",
+      "original": "PAW Patrol",
+      "country": "CA",
+      "year": 2013,
+      "minutes": 23,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/PAW.Patrol.WEB-DLRip/S01E01_Pups%20and%20the%20Kitty-tastrophe%20%2B%20Pups%20Save%20The%20Train.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        400
+      ],
+      "poster": "https://archive.org/download/PAW.Patrol.WEB-DLRip/PAW.Patrol.WEB-DLRip.thumbs/S01E02_Pup%20Pup%20Boogie%20%2B%20Pups%20in%20a%20Fog_000245.jpg",
+      "credit": "Internet Archive · PAW Patrol",
+      "sourcePage": "https://archive.org/details/PAW.Patrol.WEB-DLRip",
+      "series": "Щенячий патруль",
+      "season": 1,
+      "episode": 1
+    },
+    {
+      "id": "hits0-13-2",
+      "title": "Серия 2",
+      "original": "PAW Patrol",
+      "country": "CA",
+      "year": 2013,
+      "minutes": 23,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/PAW.Patrol.WEB-DLRip/S01E02_Pup%20Pup%20Boogie%20%2B%20Pups%20in%20a%20Fog.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        400
+      ],
+      "poster": "https://archive.org/download/PAW.Patrol.WEB-DLRip/PAW.Patrol.WEB-DLRip.thumbs/S01E02_Pup%20Pup%20Boogie%20%2B%20Pups%20in%20a%20Fog_000245.jpg",
+      "credit": "Internet Archive · PAW Patrol",
+      "sourcePage": "https://archive.org/details/PAW.Patrol.WEB-DLRip",
+      "series": "Щенячий патруль",
+      "season": 1,
+      "episode": 2
+    },
+    {
+      "id": "hits0-13-3",
+      "title": "Серия 3",
+      "original": "PAW Patrol",
+      "country": "CA",
+      "year": 2013,
+      "minutes": 23,
+      "genre": "Мультфильмы",
+      "sources": [
+        "https://archive.org/download/PAW.Patrol.WEB-DLRip/S01E03_Pups%20Save%20the%20Sea%20Turtles%20%2B%20Pup%20and%20the%20Very%20Big%20Baby.mp4"
+      ],
+      "russianVoices": [
+        "Русская"
+      ],
+      "heights": [
+        400
+      ],
+      "poster": "https://archive.org/download/PAW.Patrol.WEB-DLRip/PAW.Patrol.WEB-DLRip.thumbs/S01E02_Pup%20Pup%20Boogie%20%2B%20Pups%20in%20a%20Fog_000245.jpg",
+      "credit": "Internet Archive · PAW Patrol",
+      "sourcePage": "https://archive.org/details/PAW.Patrol.WEB-DLRip",
+      "series": "Щенячий патруль",
+      "season": 1,
+      "episode": 3
+    }
+  ]
+}

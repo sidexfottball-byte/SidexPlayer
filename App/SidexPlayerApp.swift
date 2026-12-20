@@ -18,9 +18,11 @@ struct SidexPlayerApp: App {
     @Published private(set) var progress: [String: WatchMark]
     var films: [Film] {
         var ids = Set<String>()
-        return (bundled + manualFilms + shelves.flatMap(\.films)).filter { ids.insert($0.id).inserted }
+        let cached = shelves.first { $0.id == Self.feed.absoluteString }?.films ?? []
+        let personal = shelves.filter { $0.id != Self.feed.absoluteString }.flatMap(\.films)
+        return (cached + bundled + manualFilms + personal).filter { ids.insert($0.id).inserted }
     }
-    private static let feed = URL(string:"https://raw.githubusercontent.com/sidexfottball-byte/SidexPlayer/astra/6-3-handoff/cinema.json")!
+    private static let feed = Catalog.feed
     @Published private(set) var fetching = false
     @Published private(set) var catalogFailed = false
     func loadCinema() async {

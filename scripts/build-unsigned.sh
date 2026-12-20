@@ -11,11 +11,11 @@ python3 - "$app" <<'PYTEST'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-assert json.loads((root / "catalog.json").read_text()) == []
+assert (root / "catalog.json").read_bytes() == Path("cinema.json").read_bytes()
 assert not any(f.suffix.lower() in {".mp4",".m4v",".mov",".webm",".m3u8",".avi",".mkv",".jpg",".jpeg",".poster"}
                for f in root.rglob("*") if f.is_file())
 assert not (root / "example-catalog.json").exists()
-print("IPA app bundle: empty catalog and no bundled films, posters or demo.")
+print("IPA app bundle: catalog matches cinema.json, no embedded video files.")
 PYTEST
 test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
 test ! -e "$app/embedded.mobileprovision"

@@ -2,7 +2,11 @@ import json,plistlib,re,xml.etree.ElementTree as ET
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 app=root/'App'
-assert json.loads((app/'Resources'/'catalog.json').read_text())==[]
+catalog_file=app/'Resources'/'catalog.json'
+assert catalog_file.read_bytes()==(root/'cinema.json').read_bytes()
+titles=json.loads(catalog_file.read_text())['movies']
+assert sum('series' not in row for row in titles)>=15
+assert sum('episode' in row for row in titles)>=12
 assert {p.name for p in (app/'Resources').iterdir()}=={'catalog.json'}
 assert not any(p.suffix.lower() in {'.mp4','.mov','.m4v','.webm','.m3u8','.avi','.mkv','.srt','.jpg','.jpeg','.ogg','.mp3','.aac','.wav'}
                for p in app.rglob('*') if p.is_file())
@@ -15,7 +19,7 @@ info=plistlib.loads((app/'Info.plist').read_bytes())
 assert info['CFBundlePackageType']=='APPL'
 assert 'NSAllowsArbitraryLoads' not in info.get('NSAppTransportSecurity',{})
 assert 'PRODUCT_BUNDLE_IDENTIFIER=studio.sidex.player;' in source
-assert 'CURRENT_PROJECT_VERSION=7;MARKETING_VERSION=0.5.2;' in source
+assert 'CURRENT_PROJECT_VERSION=8;MARKETING_VERSION=0.5.3;' in source
 assert 'example-catalog' not in source
 scheme=ET.parse(root/'SidexPlayer.xcodeproj/xcshareddata/xcschemes/SidexPlayer.xcscheme')
 assert all(n.attrib['BlueprintIdentifier'] in defs for n in scheme.iter('BuildableReference'))
@@ -33,4 +37,4 @@ assert 'CatalogImport.userShelves(savedShelves)' in state
 assert 'store.set(updated,forKey:Self.shelvesKey)' in state
 assert 'removeObject' not in state
 assert not re.search(r'https://[^" ]+\.(?:mp4|m3u8)', '\n'.join(p.read_text() for p in app.glob('*.swift')),re.I)
-print('0.5.2 build 7: bundled catalog=[], no built-in URLs/videos/posters, native importer and filtered shelf migration intact.')
+print('0.5.3 build 8: bundled catalog, stream links and migration verified.')

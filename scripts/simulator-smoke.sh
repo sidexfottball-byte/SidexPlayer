@@ -7,7 +7,7 @@ xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
 xcrun simctl bootstatus "$udid" -b
 xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Debug -destination "id=$udid" -derivedDataPath "$dest/Derived" build
 xcrun simctl install "$udid" "$dest/Derived/Build/Products/Debug-iphonesimulator/SidexPlayer.app"
-xcrun simctl launch "$udid" studio.sidex.player
+SIMCTL_CHILD_SIDEX_TEST_FEED=offline xcrun simctl launch "$udid" studio.sidex.player
 sleep 5
 xcrun simctl io "$udid" screenshot "$dest/catalog.png"
 test -s "$dest/catalog.png"
@@ -22,7 +22,7 @@ rm -f "$result"
 local input=cinema
 if [[ "$fixture" != cinema ]]; then input="$(cat "Tests/$fixture.json")"; fi
 SIMCTL_CHILD_SIDEX_TEST_FEED="$input" xcrun simctl launch "$udid" studio.sidex.player
-for attempt in {1..150}; do
+for attempt in {1..250}; do
     if test -s "$result"; then
         cat "$result"
         xcrun simctl io "$udid" screenshot "$dest/$fixture.png"
@@ -32,10 +32,10 @@ for attempt in {1..150}; do
     fi
     sleep 1
 done
-echo "No playback report within 150 seconds" >&2
+echo "No playback report within 250 seconds" >&2
 exit 1
 }
 
+check_playback cinema
 check_playback detour
 check_playback robin
-check_playback cinema

@@ -4,7 +4,15 @@ import Foundation
     static func main() throws {
         let path = CommandLine.arguments[1]
         let all = try Catalog.read(Data(contentsOf:URL(fileURLWithPath:path)))
-        precondition(all.isEmpty)
+        precondition(all.filter { $0.series == nil }.count >= 15)
+        precondition(all.filter { $0.episode != nil }.count >= 12)
+        let cinema = all.first { $0.original == "Emesis Blue" }!
+        precondition(cinema.voices == ["Watchman Voice","Watchman Voice","Bread Maslo","Bread Maslo"])
+        let heights = cinema.heights!
+        precondition(heights == [480,1080,480,2160])
+        precondition(StreamRoute.preferredSource(indices:[2,3],heights:heights,target:1080) == 2)
+        precondition(StreamRoute.preferredSource(indices:[0,1],heights:heights,target:2160) == 1)
+        precondition(StreamRoute.preferredSource(indices:[2,3],heights:heights,target:2160) == 3)
         let film = try CatalogImport.movie(title:"Test",country:"US",url:"https://media.example.invalid/fixture.mp4")
         let manual = ImportedShelf(id:"https://example.invalid/catalog.json",name:"Открытое кино",feed:"https://example.invalid/catalog.json",films:[film])
         let oldDemo = ImportedShelf(id:"sidex-examples",name:"Открытое кино",feed:"",films:[film])
@@ -37,6 +45,6 @@ import Foundation
         precondition(oldFilm.series == nil && oldFilm == film)
         let invalid = String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"\"season\": 1",with:"\"season\": 0")
         precondition((try? CatalogImport.shelf(from:Data(invalid.utf8),at:feedURL,name:"TV")) == nil)
-        print("OK: empty bundled catalog, remove app-owned example only, preserve manual import and progress model")
+        print("OK: bundled cinema and studio formats, remove app-owned example only, preserve manual import and progress model")
     }
 }

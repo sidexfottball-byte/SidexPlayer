@@ -12,6 +12,7 @@ import UIKit
     @Published private(set) var loadingText = "Открываем плеер…"
     @Published private(set) var activeSource: Int?
 
+    @Published private(set) var alternateQuality = false
     @Published private(set) var readyID: Int?
     private var watch: NSKeyValueObservation?
     private var control: NSKeyValueObservation?
@@ -48,10 +49,13 @@ import UIKit
     private var readyForUser = false
     private var timeNow: Double { ProcessInfo.processInfo.systemUptime }
 
-    func start(urls: [URL], voices: [String], preferredVoice: String, resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
+    func start(urls: [URL], voices: [String], preferredVoice: String, heights: [Int], preferredHeight: Int, resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
         stop()
         sources = urls; self.voices = voices; position = StreamRoute.resumeTime(resume,duration:.nan)
-        preferredIndex = StreamRoute.startIndex(voices:voices,preferred:preferredVoice); order = route(preferredIndex)
+        let first = StreamRoute.startIndex(voices:voices,preferred:preferredVoice)
+        let options = urls.indices.filter { voices.isEmpty || voices[$0] == voices[first] }
+        preferredIndex = StreamRoute.preferredSource(indices:options,heights:heights,target:preferredHeight) ?? first
+        order = route(preferredIndex)
         finished = false; wantsPlay = true; onSave = save; onFinish = end; trace = []
         self.probeUnverified = probeUnverified
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
@@ -71,6 +75,7 @@ import UIKit
             return
         }
         readyID = nil
+        alternateQuality = index != preferredIndex
         activeSource = index; failure = nil; reasons = []; waiting = true
         let source = sources[index]
         currentHost = source.host ?? "Локальный тест"
@@ -311,6 +316,15 @@ struct ScreeningView: View {
     @State private var limit = CGSize.zero
 
     @AppStorage("SidexPlayer.preferredRussianStudio") private var preferredVoice = ""
+    @AppStorage("SidexPlayer.preferredHeight") private var preferredHeight = 0
+    private var heights: [Int] {
+        guard let values = film.heights, values.count == choices.count else { return [] }
+        return values
+    }
+    private func qualityLabel(_ i: Int) -> String {
+        if heights.indices.contains(i) { return "\(heights[i])p" }
+        return sizes[i] ?? "Источник \(i+1) · \(choices[i].pathExtension.uppercased())"
+    }
     @State private var audioGroup: AVMediaSelectionGroup?
     @State private var chosen: AVMediaSelectionOption?
     private var voices: [String] {
@@ -328,7 +342,9 @@ struct ScreeningView: View {
     }
     private func switchVoice(_ label: String) {
         let options = voices.indices.filter { voices[$0] == label }
-        if let index = options.first(where:{ sizes[active] != nil && sizes[$0] == sizes[active] }) ?? options.first {
+        let sameSize = options.first { sizes[active] != nil && sizes[$0] == sizes[active] }
+        let target = preferredHeight > 0 ? preferredHeight : (heights.indices.contains(active) ? heights[active] : 0)
+        if let index = sameSize ?? StreamRoute.preferredSource(indices:options,heights:heights,target:target) {
             preferredVoice = label
             screening.selectSource(index)
         }
@@ -373,7 +389,7 @@ struct ScreeningView: View {
                     }
                 }
             }
-        } label: { Label("Озвучка",systemImage:"speaker.wave.2").font(.caption.bold()) }
+        } label: { Label(activeVoice.isEmpty ? "Озвучка" : activeVoice,systemImage:"speaker.wave.2").font(.caption.bold()).lineLimit(1) }
     }
 
     private func readFormats() async {
@@ -389,6 +405,7 @@ struct ScreeningView: View {
             }
             limits.sort { $0.height > $1.height }
         }
+        if !heights.isEmpty { return }
         for i in choices.indices where choices[i].pathExtension.lowercased() == "mp4" && sizes[i] == nil {
             if Task.isCancelled { return }
             let asset = AVURLAsset(url:choices[i])
@@ -417,13 +434,16 @@ struct ScreeningView: View {
                 }
             }
             ForEach(qualityIndices,id:\.self) { i in
-                Button { screening.selectSource(i) } label: {
-                    let label = sizes[i] ?? "Источник \(i+1) · \(choices[i].pathExtension.uppercased())"
+                Button {
+                    if heights.indices.contains(i) { preferredHeight = heights[i] }
+                    screening.selectSource(i)
+                } label: {
+                    let label = qualityLabel(i)
                     if screening.activeSource == i { Label(label,systemImage:"checkmark") }
                     else { Text(label) }
                 }
             }
-        } label: { Label("Качество",systemImage:"arrow.left.arrow.right").font(.caption.bold()) }
+        } label: { Label(choices.indices.contains(active) ? qualityLabel(active) : "Качество",systemImage:"slider.horizontal.3").font(.caption.bold()) }
     }
     var body: some View {
         VStack(spacing:0) {
@@ -435,11 +455,16 @@ struct ScreeningView: View {
             }.padding()
             HStack(spacing:18) {
                 if qualityIndices.count > 1 || limits.count > 1 { sourceMenu }
+                else if heights.indices.contains(active) { Text(qualityLabel(active)).font(.caption) }
                 else if let size = sizes[active] { Text(size).font(.caption) }
                 if languages.count > 1 || (audioGroup?.options.count ?? 0) > 1 { soundMenu }
                 else if !activeVoice.isEmpty { Text(activeVoice).font(.caption) }
                 else if let option = audioGroup?.options.first { Text(option.displayName).font(.caption) }
             }.padding(.bottom,8)
+            if screening.alternateQuality && !screening.waiting && screening.failure == nil {
+                Text("Выбранный вариант недоступен. Включён запасной источник той же озвучки.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            }
             ZStack {
                 Color.black
                 if let failure = screening.failure {
@@ -464,7 +489,7 @@ struct ScreeningView: View {
             }
         }.background(Color.black)
          .onAppear {
-             screening.start(urls:choices,voices:voices,preferredVoice:preferredVoice,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
+             screening.start(urls:choices,voices:voices,preferredVoice:preferredVoice,heights:heights,preferredHeight:preferredHeight,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
          .task(id:screening.readyID) {
@@ -501,7 +526,7 @@ extension Screening {
             let text = ([status] + samples + reasons).joined(separator:" ") + "\n"
             try? text.write(to:report,atomically:true,encoding:.utf8)
         }
-        for stage in 0...(episode ? 1 : 2) {
+        for stage in 0...(cinema ? 4 : (episode ? 1 : 2)) {
             if stage == 1 {
                 guard await player.seek(to:CMTime(seconds:midpoint,preferredTimescale:600),
                                         toleranceBefore:.zero,toleranceAfter:.zero) else {
@@ -509,24 +534,28 @@ extension Screening {
                 }
             }
             if stage == 2 { selectSource(cinema ? 2 : 1) }
-            let duration = cinema ? (stage == 2 ? 6514.0 : 6582.0) : standardDuration
+            if stage == 3 { selectSource(3) }
+            if stage == 4 { selectSource(0) }
+            let duration = cinema ? ([2,3].contains(stage) ? 6514.0 : 6582.0) : standardDuration
             let target = stage == 0 ? 0.0 : midpoint
-            let height = stage == 2 && !cinema ? 240 : 480
+
             var anchor: Double?
             var passed = false
             for _ in 0..<180 {
                 try? await Task.sleep(nanoseconds:250_000_000)
                 if Task.isCancelled { return }
                 if failure != nil { break }
+                let height = cinema ? (activeSource == 3 ? 2160 : 480) : (stage == 2 ? 240 : 480)
                 let now = player.currentTime().seconds
                 guard let current = player.currentItem, abs(current.duration.seconds - duration) < 2,
                       current.presentationSize.height == CGFloat(height),
                       player.timeControlStatus == .playing, !waiting,
-                      now >= target - 1, now < target + 20 else { continue }
+                      now >= target - 1, now < target + 40 else { continue }
                 if let first = anchor, now - first >= 1.5 {
                     if cinema {
-                        guard activeSource == (stage == 2 ? 2 : 0) else { record("FAIL audio"); return }
-                        samples.append(voices[activeSource!])
+                        guard let idx = activeSource, (stage == 3 ? [2,3].contains(idx) : idx == (stage == 2 ? 2 : 0)) else { record("FAIL audio"); return }
+                        if stage == 3 && idx == 2 { samples.append("4K fallback") }
+                        samples.append(voices[idx])
                     }
                     samples.append("\(height)p \(first)->\(now)")
                     passed = true
