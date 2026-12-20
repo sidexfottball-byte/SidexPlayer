@@ -17,10 +17,7 @@ struct NowPlayingView: View {
                             .frame(width: 40, height: 40).glassCircle()
                     }
                     Spacer()
-                    HStack(spacing: 6) {
-                        SDMark(size: 24, ink: paperText)
-                        Wordmark(height: 12, color: paperText)
-                    }
+                    SDMark(size: 30, ink: paperText)
                     Spacer()
                     Button { showAddToPlaylist = true } label: {
                         Image(systemName: "text.badge.plus").font(.headline).foregroundStyle(paperText)

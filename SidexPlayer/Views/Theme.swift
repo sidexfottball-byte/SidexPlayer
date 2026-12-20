@@ -37,10 +37,7 @@ struct Wordmark: View {
 /// Small brand lockup for the navigation bar.
 struct BrandTitle: View {
     var body: some View {
-        HStack(spacing: 6) {
-            SDMark(size: 26)
-            Wordmark(height: 14)
-        }
+        SDMark(size: 32)
     }
 }
 

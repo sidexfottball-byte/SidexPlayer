@@ -97,7 +97,6 @@ struct LibraryView: View {
                 if library.tracks.isEmpty {
                     VStack(spacing: 14) {
                         SDMark(size: 110)
-                        Wordmark(height: 22)
                         Text("Нажми «+», чтобы добавить музыку из Файлов, или запиши голосовое.")
                             .font(.subheadline).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
                         Button { showImporter = true } label: {
