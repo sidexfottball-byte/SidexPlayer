@@ -159,7 +159,7 @@ private struct WilySurface: UIViewRepresentable {
             (Number.isFinite(video.duration) && video.duration < 180))) return;
         current = video; clearTimeout(checkTimer); checkTimer = null; send(true);
         if (!watcher) watcher = new MutationObserver(() => {
-          if (current && !checkTimer && (!current.isConnected || (current.paused && !current.getClientRects().length))) schedule();
+          if (current && !checkTimer && !current.isConnected) schedule();
         });
         watcher.observe(document.documentElement, {subtree:true, childList:true});
       };
@@ -181,7 +181,15 @@ private struct WilySurface: UIViewRepresentable {
       for (const type of ['ended','emptied','pause','webkitendfullscreen','webkitpresentationmodechanged']) {
         document.addEventListener(type,e => {
           if (e.target !== current) return;
-          if (type === 'webkitendfullscreen') stop(); else schedule();
+          if (type === 'webkitendfullscreen') stop();
+          else if (type === 'pause') {
+            schedule();
+            const paused = current;
+            setTimeout(() => {
+              if (current === paused && paused.paused && (!paused.isConnected ||
+                  !paused.getClientRects().length || !paused.currentSrc)) stop();
+            }, 2000);
+          } else schedule();
         },true);
       }
       document.addEventListener('fullscreenchange', () => {

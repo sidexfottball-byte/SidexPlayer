@@ -621,13 +621,20 @@ private struct NativeScreen: View {
                 }
             }
         }.background(Color.black)
+         .statusBarHidden(true)
+         .persistentSystemOverlays(.hidden)
          .onAppear {
-             CinemaOrientation.playback(true)
              screening.start(urls:choices,mirrors:film.playbackMirrors,voices:voices,preferredVoice:preferredVoice,heights:heights,preferredHeight:preferredHeight,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
          .task(id:screening.readyID) {
-             if screening.readyID != nil { await readAudio() }
+             if screening.readyID != nil {
+                 // Request rotation after the cover presentation, once the item is ready.
+                 try? await Task.sleep(nanoseconds:350_000_000)
+                 guard !Task.isCancelled else { return }
+                 CinemaOrientation.playback(true)
+                 await readAudio()
+             }
              else { audioGroup = nil }
          }
          .task(id:screening.activeSource) { await readFormats() }
@@ -636,7 +643,7 @@ private struct NativeScreen: View {
              screening.stop()
              try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
          }
-         .onChange(of:phase) { p in if p != .active { screening.checkpoint() } }
+         .onChange(of:phase) { p in if p != .active { screening.checkpoint() } else if screening.readyID != nil { CinemaOrientation.playback(true) } }
 #if DEBUG && targetEnvironment(simulator)
          .task {
              if ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] != nil {
