@@ -21,7 +21,14 @@ struct SidexPlayerApp: App {
         let cached = shelves.first { $0.id == Self.feed.absoluteString }?.films ?? []
         let previousVersion = cached.contains { $0.original == "Emesis Blue" && $0.heights?.contains(2160) == true }
         let personal = shelves.filter { $0.id != Self.feed.absoluteString }.flatMap(\.films)
-        let cinema = previousVersion ? bundled + cached : cached + bundled
+        let withMirrors = bundled.filter { $0.mirrors != nil }
+        let updated = cached.map { film -> Film in
+            guard film.mirrors == nil, let local = withMirrors.first(where: { $0.id == film.id && $0.sources == film.sources }) else { return film }
+            var copy = film
+            copy.mirrors = local.mirrors
+            return copy
+        }
+        let cinema = previousVersion ? bundled + cached : updated + bundled
         return (cinema + manualFilms + personal).filter { ids.insert($0.id).inserted }
     }
     private static let feed = Catalog.feed

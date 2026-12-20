@@ -751,7 +751,11 @@
       ],
       "poster": "https://archive.org/download/chelovek-pauk-2002-divx-rus/chelovek-pauk-2002-divx-rus.thumbs/VideoOut_000835.jpg",
       "credit": "Internet Archive · Spider-Man",
-      "sourcePage": "https://archive.org/details/chelovek-pauk-2002-divx-rus"
+      "sourcePage": "https://archive.org/details/chelovek-pauk-2002-divx-rus",
+      "mirrors": [
+        "https://dn600204.us.archive.org/0/items/chelovek-pauk-2002-divx-rus/VideoOut.mp4",
+        "https://dn721800.ca.archive.org/0/items/chelovek-pauk-2002-divx-rus/VideoOut.mp4"
+      ]
     },
     {
       "id": "hits0-19",

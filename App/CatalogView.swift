@@ -68,7 +68,7 @@ struct CatalogView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:22) {
-                    HStack { Text("SIDEX  /  CINEMA  ·  0.5.4").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
+                    HStack { Text("SIDEX  /  CINEMA  ·  0.5.5").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.fetching && library.films.isEmpty {
                         ProgressView("Загружаем фильмы…")
@@ -141,7 +141,7 @@ struct CatalogView: View {
         }
 #if DEBUG && targetEnvironment(simulator)
         .task {
-            let tests = ["cinema":"Emesis Blue","fullhd":"Pitch Black","anime":"Gunsmith Cats","postal":"Postal"]
+            let tests = ["spider":"Spider-Man","cinema":"Emesis Blue","fullhd":"Pitch Black","anime":"Gunsmith Cats","postal":"Postal"]
             if let target = tests[ProcessInfo.processInfo.environment["SIDEX_TEST_FEED"] ?? ""] {
                 guard library.films.count >= 55, let first = library.films.first(where:{ $0.original == target }) else {
                     let report = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("playback.txt")

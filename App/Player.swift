@@ -20,6 +20,14 @@ import UIKit
     private var observers: [NSObjectProtocol] = []
     private var item: AVPlayerItem?
     private var sources: [URL] = []
+    private var mirrors: [URL] = []
+    private var server = 0
+    private var standby: AVURLAsset?
+    @Published private(set) var elapsed = 0
+    @Published private(set) var canSwitchServer = false
+#if DEBUG && targetEnvironment(simulator)
+    private var startedAt = 0.0
+#endif
     private var position = 0.0
     private var generation = 0
     private var order: [Int] = []
@@ -49,8 +57,13 @@ import UIKit
     private var readyForUser = false
     private var timeNow: Double { ProcessInfo.processInfo.systemUptime }
 
-    func start(urls: [URL], voices: [String], preferredVoice: String, heights: [Int], preferredHeight: Int, resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
+    func start(urls: [URL], mirrors: [URL], voices: [String], preferredVoice: String, heights: [Int], preferredHeight: Int, resume: Double, probeUnverified: Bool, save: @escaping (Double, Double) -> Void, end: @escaping () -> Void) {
         stop()
+#if DEBUG && targetEnvironment(simulator)
+        startedAt = timeNow
+#endif
+        self.mirrors = urls.count == 1 ? mirrors : []
+        server = 0
         sources = urls; self.voices = voices; position = StreamRoute.resumeTime(resume,duration:.nan)
         let first = StreamRoute.startIndex(voices:voices,preferred:preferredVoice)
         let options = urls.indices.filter { voices.isEmpty || voices[$0] == voices[first] }
@@ -63,7 +76,7 @@ import UIKit
         open()
     }
 
-    private func open() {
+    private func open(prepared: AVURLAsset? = nil) {
         clearObservers(); generation += 1
         let token = generation
         player.pause()
@@ -77,10 +90,32 @@ import UIKit
         readyID = nil
         alternateQuality = index != preferredIndex
         activeSource = index; failure = nil; reasons = []; waiting = true
-        let source = sources[index]
+        elapsed = 0
+        canSwitchServer = server < mirrors.count
+        let source = canSwitchServer ? mirrors[server] : sources[index]
         currentHost = source.host ?? "Локальный тест"
         loadingText = "Проверяем источник \(index + 1)…"
-        if !probeUnverified {
+        if canSwitchServer {
+            install(source,generation:token,prepared:prepared)
+            if server + 1 < mirrors.count {
+                // Start the alternate only if the primary is still fetching metadata.
+                loadJob = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds:3_000_000_000)
+                    guard !Task.isCancelled, let self, self.generation == token,
+                          self.item?.status == .unknown else { return }
+                    let alternate = AVURLAsset(url:self.mirrors[self.server+1])
+                    self.standby = alternate
+                    guard let d = try? await alternate.load(.duration), d.seconds > 0,
+                          !Task.isCancelled, self.generation == token,
+                          self.item?.status == .unknown else { return }
+                    self.standby = nil
+                    self.server += 1
+                    self.open(prepared:alternate)
+                }
+            }
+            return
+        }
+        if !probeUnverified || !mirrors.isEmpty {
             install(source,generation:token)
             return
         }
@@ -103,11 +138,13 @@ import UIKit
         }
     }
 
-    private func install(_ url: URL, generation token: Int) {
+    private func install(_ url: URL, generation token: Int, prepared: AVURLAsset? = nil) {
         monitor?.cancel()
         openingAt = timeNow
         loadingText = "Подключаем видео…"
-        let media = AVPlayerItem(url:url)
+        if canSwitchServer { loadingText = "Сервер \(server+1) · Подключаем видео…" }
+        let media = AVPlayerItem(asset:prepared ?? AVURLAsset(url:url))
+        if url.pathExtension.lowercased() == "mp4" { media.preferredForwardBufferDuration = 5 }
         item = media
         player.replaceCurrentItem(with:media)
         watch = media.observe(\.status,options:[.initial,.new]) { [weak self] observed, _ in
@@ -160,20 +197,21 @@ import UIKit
                 try? await Task.sleep(nanoseconds:1_000_000_000)
                 guard !Task.isCancelled, let self, self.generation == token else { return }
                 if self.finished { return }
+                if self.waiting && !self.moving { self.elapsed = Int(self.timeNow - self.openingAt) }
                 if let failure = self.player.error {
                     self.fail(PlaybackFailure.label(failure)); return
                 }
                 if let asked = self.playAskedAt, !self.moving {
                     let seconds = self.timeNow - asked
-                    if seconds >= 8 && !self.triedImmediate {
+                    if seconds >= 4 && !self.triedImmediate {
                         self.triedImmediate = true
                         self.loadingText = "Пробуем начать с меньшим буфером…"
                         self.player.playImmediately(atRate:1)
                     }
-                    if seconds >= 24 {
-                        self.fail("плеер получил файл, но не начал воспроизведение за 24 сек."); return
+                    if seconds >= (self.canSwitchServer ? 10 : 24) {
+                        self.fail("плеер получил файл, но не начал воспроизведение вовремя"); return
                     }
-                } else if self.playAskedAt == nil && self.waiting && self.timeNow - self.openingAt >= 36 {
+                } else if self.playAskedAt == nil && self.waiting && self.timeNow - self.openingAt >= (self.canSwitchServer && self.item?.status == .unknown ? 12 : 30) {
                     self.fail("видео слишком долго не становится готовым к запуску."); return
                 }
                 if let stalled = self.stalledAt, self.timeNow - stalled >= 23 {
@@ -184,6 +222,7 @@ import UIKit
     }
 
     private func prepare(_ media: AVPlayerItem, generation token: Int) {
+        standby?.cancelLoading(); standby = nil
         let resume = StreamRoute.resumeTime(position,duration:media.duration.seconds)
         if resume > 0 {
             loadingText = "Возвращаемся к \(WatchMark.stamp(resume))…"
@@ -208,7 +247,8 @@ import UIKit
         if wantsPlay {
             playAskedAt = timeNow
             loadingText = "Буферизация перед стартом…"
-            player.play()
+            if !mirrors.isEmpty { player.playImmediately(atRate:1) }
+            else { player.play() }
         } else { waiting = false }
     }
 
@@ -235,6 +275,11 @@ import UIKit
         let eventCode = item?.errorLog()?.events.last?.errorStatusCode
         let status = eventCode.flatMap { (400...599).contains($0) ? " HTTP \($0)." : nil } ?? ""
         trace.append("\(currentHost) · \(reason)" + status)
+        if server < mirrors.count {
+            server += 1
+            open()
+            return
+        }
         if !order.isEmpty { order.removeFirst() }
         open()
     }
@@ -248,13 +293,21 @@ import UIKit
         order = route(selected)
         open()
     }
+    func nextServer() {
+        guard waiting, server < mirrors.count else { return }
+        checkpoint()
+        server += 1
+        open()
+    }
     func retry() {
+        server = 0
         checkpoint(); wantsPlay = true; finished = false; trace = []
         order = route(preferredIndex)
         open()
     }
 
     private func clearObservers() {
+        standby?.cancelLoading(); standby = nil
         loadJob?.cancel(); loadJob = nil; monitor?.cancel(); monitor = nil
         watch?.invalidate(); watch = nil; control?.invalidate(); control = nil
         if let clock { player.removeTimeObserver(clock); self.clock = nil }
@@ -290,9 +343,24 @@ enum PlaybackFailure {
 }
 
 private struct NativeVideoSurface: UIViewControllerRepresentable {
+#if DEBUG && targetEnvironment(simulator)
+    @MainActor static var firstFrame: Double?
+    final class Coordinator { var observation: NSKeyValueObservation? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+#endif
     let player: AVPlayer
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
+#if DEBUG && targetEnvironment(simulator)
+        Self.firstFrame = nil
+        context.coordinator.observation = controller.observe(\.isReadyForDisplay, options:[.new]) { view, _ in
+            guard view.isReadyForDisplay else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            Task { @MainActor in
+                if NativeVideoSurface.firstFrame == nil { NativeVideoSurface.firstFrame = now }
+            }
+        }
+#endif
         controller.player = player
         controller.showsPlaybackControls = true
         return controller
@@ -499,15 +567,23 @@ struct ScreeningView: View {
                 } else {
                     NativeVideoSurface(player:screening.player).accessibilityIdentifier("native-player")
                     if screening.waiting {
-                        ProgressView(screening.loadingText).padding(14)
-                            .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
-                            .allowsHitTesting(false)
+                        VStack(spacing:10) {
+                            ProgressView(screening.loadingText)
+                            if screening.elapsed >= 3 && screening.readyID == nil {
+                                if screening.canSwitchServer {
+                                    Button("Другой сервер") { screening.nextServer() }
+                                        .buttonStyle(.bordered)
+                                } else {
+                                    Text("Ожидание · \(screening.elapsed) с").font(.caption.monospacedDigit())
+                                }
+                            }
+                        }.padding(14).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
                     }
                 }
             }
         }.background(Color.black)
          .onAppear {
-             screening.start(urls:choices,voices:voices,preferredVoice:preferredVoice,heights:heights,preferredHeight:preferredHeight,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
+             screening.start(urls:choices,mirrors:film.playbackMirrors,voices:voices,preferredVoice:preferredVoice,heights:heights,preferredHeight:preferredHeight,resume:resume,probeUnverified:film.imported && film.nativeHeight == nil,save:{ library.save(film,time:$0,total:$1) },
                              end:{ library.clear(film) })
          }
          .task(id:screening.readyID) {
@@ -538,6 +614,9 @@ extension Screening {
         let steps: [(source:Int, height:Int, duration:Double)]
         let midpoint: Double
         switch fixture {
+        case "spider":
+            steps = [(0,384,7273),(0,384,7273)]
+            midpoint = 3600
         case "cinema":
             steps = [(0,480,6582),(0,480,6582),(1,480,6514),(0,480,6582)]
             midpoint = 420
@@ -585,11 +664,15 @@ extension Screening {
                       player.timeControlStatus == .playing, !waiting,
                       now >= target - 1, now < target + 40 else { continue }
                 if let first = anchor, now - first >= 1.5 {
-                    if ["cinema","fullhd","anime","postal"].contains(fixture) {
+                    if ["spider","cinema","fullhd","anime","postal"].contains(fixture) {
                         guard current.tracks.contains(where:{ $0.isEnabled && $0.assetTrack?.mediaType == .audio }) else {
                             record("FAIL audio"); return
                         }
                         samples.append(voices[step.source])
+                    }
+                    if stage == 0, fixture == "spider" {
+                        guard let frame = NativeVideoSurface.firstFrame else { continue }
+                        samples.append("firstFrame=\(Int((frame-startedAt)*1000))ms")
                     }
                     if fixture == "postal", stage == 2 {
                         guard let group = try? await current.asset.loadMediaSelectionGroup(for:.audible) else {
@@ -606,7 +689,10 @@ extension Screening {
                     passed = true
                     break
                 }
-                if anchor == nil { anchor = now }
+                if anchor == nil {
+                    anchor = now
+                    if stage == 0 { samples.append("start=\(Int((timeNow-startedAt)*1000))ms \(currentHost)") }
+                }
             }
             if !passed { record("FAIL stage \(stage) \(loadingText)"); return }
         }

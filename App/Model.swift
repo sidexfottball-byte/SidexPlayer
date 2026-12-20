@@ -8,6 +8,17 @@ struct Film: Identifiable, Codable, Hashable {
     let ultraHD: String?
     var runtimeSeconds: Int? = nil
     var voices: [String]? = nil
+    var mirrors: [String]? = nil
+    var playbackMirrors: [URL] {
+        guard sources.count == 1, let first = urls.first, first.host == "archive.org",
+              first.path.hasPrefix("/download/"), first.pathExtension == "mp4" else { return [] }
+        let suffix = "/items/" + first.path.dropFirst("/download/".count)
+        return (mirrors ?? []).prefix(2).compactMap { value in
+            guard let url = DirectSource.parse(value), url.host?.hasSuffix(".archive.org") == true,
+                  url.path.hasSuffix(suffix) else { return nil }
+            return url
+        }
+    }
     var russianTracks: [String]? = nil
     var voiceCount: Int { max(Set(voices ?? []).count, russianTracks?.count ?? 0) }
     var heights: [Int]? = nil
@@ -169,6 +180,7 @@ enum CatalogImport {
         let year, minutes: Int?
         let sources: [String]
         let russianVoices: [String]?
+        let mirrors: [String]?
         let russianTracks: [String]?
         let heights: [Int]?
         let poster: String?
@@ -231,7 +243,7 @@ enum CatalogImport {
                         licensePage:SiteAddress.https(f.licensePage ?? "")?.absoluteString ?? "", icon:"film",
                         year:(1900...2100).contains(f.year ?? 0) ? (f.year ?? 0) : 0,
                         minutes:(1...600).contains(f.minutes ?? 0) ? (f.minutes ?? 0) : 0, sources:urls, poster:SiteAddress.https(f.poster ?? "")?.absoluteString, ultraHD:nil,
-                        voices:studios, russianTracks:f.russianTracks, heights:f.heights, series:series, season:f.season, episode:f.episode)
+                        voices:studios, mirrors:f.mirrors, russianTracks:f.russianTracks, heights:f.heights, series:series, season:f.season, episode:f.episode)
         }
         let title = String(rawName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
         return ImportedShelf(id:url.absoluteString, name:title.isEmpty ? (url.host ?? "Каталог") : title, feed:url.absoluteString, films:films)

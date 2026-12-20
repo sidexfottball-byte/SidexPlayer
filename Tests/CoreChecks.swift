@@ -6,6 +6,10 @@ import Foundation
         let all = try Catalog.read(Data(contentsOf:URL(fileURLWithPath:path)))
         precondition(all.filter { $0.series == nil }.count >= 15)
         precondition(all.filter { $0.episode != nil }.count >= 12)
+        var spider = all.first { $0.original == "Spider-Man" }!
+        precondition(spider.playbackMirrors.count == 2 && spider.heights == [384])
+        spider.mirrors = ["https://bad.example.org/0/items/chelovek-pauk-2002-divx-rus/VideoOut.mp4","https://dn600204.us.archive.org/0/items/different.mp4"]
+        precondition(spider.playbackMirrors.isEmpty)
         let cinema = all.first { $0.original == "Emesis Blue" }!
         precondition(cinema.voices == ["Watchman Voice","Bread Maslo"])
         precondition(cinema.heights == [480,480] && cinema.voiceCount == 2)
