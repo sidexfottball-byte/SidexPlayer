@@ -1,0 +1,25 @@
+name: UIKit WebKit inset probe · isolated simulator
+on:
+  push:
+    branches: ['qa/wily-uikit-insets']
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/probe-wk-viewport-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: WKViewportProbe
+          path: |
+            build/WKViewportProbe/*.json
+            build/WKViewportProbe/*.png
+            build/WKViewportProbe/*.txt
+          if-no-files-found: warn
+          retention-days: 7
