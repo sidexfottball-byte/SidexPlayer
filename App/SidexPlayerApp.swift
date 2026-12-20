@@ -4,7 +4,12 @@ import SwiftUI
 struct SidexPlayerApp: App {
     @StateObject private var library = Library()
     var body: some Scene {
-        WindowGroup { CatalogView().environmentObject(library).preferredColorScheme(.dark).tint(.mint) }
+        WindowGroup {
+            TabView {
+                DiscoverView().tabItem { Label("Кино",systemImage:"film.stack") }
+                CatalogView().tabItem { Label("Мои фильмы",systemImage:"play.rectangle.on.rectangle") }
+            }.environmentObject(library).preferredColorScheme(.dark).tint(.mint)
+        }
     }
 }
 

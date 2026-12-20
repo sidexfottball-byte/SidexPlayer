@@ -56,6 +56,32 @@ import Foundation
             preconditionFailure("An empty catalog must not replace a real collection")
         } catch ImportProblem.invalidCatalog {}
         print("OK: HTTPS addresses, HTML rejection, two-provider import and stable resume IDs")
+        let pagesPath = URL(fileURLWithPath:path).deletingLastPathComponent().appendingPathComponent("viewing-pages.json")
+        let pages = try WatchCatalog.editorial(Data(contentsOf:pagesPath))
+        precondition(pages.count >= 60)
+        let avatar = pages.first { $0.id == "avatar-2009" }!
+        precondition(avatar.year == 2009 && avatar.matches("аватар 2009") && !avatar.matches("аватар 2022"))
+        precondition(avatar.providers.map(\.service) == [.zona,.apple,.disney])
+        precondition(avatar.page?.page?.path == "/movies/avatar-2009")
+        precondition(pages.filter{ $0.category == "free" }.count == 6)
+        precondition(FilmService.zona.page("https://w140.zona.plus/") == nil)
+        precondition(FilmService.zona.page("https://w140.zona.plus/movies/filter/country-ssha") == nil)
+        precondition(FilmService.apple.page("https://itunes.apple.com/search?term=avatar") == nil)
+        precondition(FilmService.plex.page("https://watch.plex.tv/movie/damaged-2024?catalog=1") != nil)
+        precondition(WatchCatalog.query("аватар") == "Avatar")
+        let chart = """
+        {"feed":{"entry":[{"im:name":{"label":"Dune"}, "id":{"label":"https://itunes.apple.com/nl/movie/dune/id1585877256?uo=2"}, "im:releaseDate":{"label":"2021-09-15T00:00:00-07:00"}}]}}
+        """
+        let cards = try WatchCatalog.appleChart(Data(chart.utf8))
+        precondition(cards.count == 1 && cards.first?.page?.service == .apple)
+        let exactDune = pages.first { $0.year == 2021 && $0.matches("Дюна") }!
+        precondition(WatchCatalog.enrich(exactDune,with:cards).providers.count >= 1)
+        let fake = """
+        {"results":[{"trackId":1,"kind":"feature-movie","trackName":"Avatar","trackViewUrl":"https://itunes.apple.com/search?term=avatar","previewUrl":"https://example.org/trailer.mp4"}]}
+        """
+        let empty = try WatchCatalog.appleResults(Data(fake.utf8))
+        precondition(empty.isEmpty)
+        print("OK: exact movie URLs, original Avatar, Apple chart and rejection of search pages/trailers")
         print("OK: catalog, search, progress, end-of-film, formatting")
     }
 }

@@ -34,6 +34,23 @@ for film in examples['movies']:
         hosts.add(url.hostname)
 assert len(hosts) == 2
 assert 'App/Resources/example-catalog.json' in source
-assert 'MARKETING_VERSION=0.3.0' in source
+assert 'MARKETING_VERSION=0.4.0' in source
 assert not (root/'App/Sites.swift').exists() and not (root/'App/FilmRise.swift').exists()
-print('Validated two independent example providers, no webview, and v0.3 packaging.')
+print('Validated two independent example providers, native imports, and v0.4 packaging.')
+
+pages = json.loads((root / 'App/Resources/viewing-pages.json').read_text())
+assert len(pages) == 66 and len({f['id'] for f in pages}) == 66
+assert len([f for f in pages if f['providers'][0]['service'] == 'Zona']) == 60
+assert len([f for f in pages if f['category'] == 'free']) == 6
+avatar = next(f for f in pages if f['id'] == 'avatar-2009')
+assert avatar['year'] == 2009 and avatar['providers'][0]['address'] == 'https://w140.zona.plus/movies/avatar-2009'
+assert [p['service'] for p in avatar['providers']] == ['Zona', 'Apple TV', 'Disney+']
+for f in pages:
+    for provider in f['providers']:
+        url = urlparse(provider['address'])
+        assert url.scheme == 'https'
+        assert (provider['service'], url.hostname) in {('Zona','w140.zona.plus'),('Plex','watch.plex.tv'),('Apple TV','tv.apple.com'),('Disney+','www.disneyplus.com')}
+        assert url.path not in ('','/','/search')
+        assert url.path.count('/') >= 2
+assert 'App/Resources/viewing-pages.json' in source
+print('Packaged 66 exact movie cards, including original Avatar and six Plex offers; branch workflow unchanged.')
