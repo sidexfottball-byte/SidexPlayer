@@ -67,18 +67,19 @@ struct CatalogView: View {
                         HStack(alignment:.firstTextBaseline) { Text(query.isEmpty ? "Все фильмы" : "Результаты").font(.title3.bold()); Spacer();Text("\(results.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                         if results.isEmpty { Text("Ничего не найдено. Попробуй оригинальное название или жанр.").foregroundStyle(.secondary) }
                         else { ForEach(results) { f in row(f, resume:false) } }
-                        if query.isEmpty {
-                            Divider()
-                            NavigationLink { FilmRiseList() } label: {
-                                Label("Проверить FilmRise",systemImage:"play.rectangle.on.rectangle").font(.headline)
-                            }
-                            Text("Отдельно: два официальных фильма на YouTube. Доступность зависит от региона.").font(.footnote).foregroundStyle(.secondary)
-                        }
+
                     }
                 }.padding(.horizontal,20).padding(.vertical,16)
             }.background(ink.ignoresSafeArea())
              .navigationTitle("Каталог").navigationBarTitleDisplayMode(.inline)
              .searchable(text:$query,prompt:"Название, страна или жанр")
+             .toolbar {
+                 ToolbarItem(placement: .navigationBarTrailing) {
+                     NavigationLink { SitesView() } label: { Label("Сайты", systemImage: "globe") }
+                         .accessibilityLabel("Сайты")
+                 }
+             }
+
         }
     }
     private func row(_ f: Film, resume:Bool) -> some View {

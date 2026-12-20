@@ -65,3 +65,20 @@ enum Catalog {
         return rows
     }
 }
+
+enum SiteAddress {
+    static func https(_ text: String) -> URL? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, input.utf8.count <= 2048,
+              input.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              !input.contains("\\"),
+              var parts = URLComponents(string: input), parts.scheme?.lowercased() == "https",
+              parts.user == nil, parts.password == nil, let host = parts.host,
+              !host.isEmpty else { return nil }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), !host.contains(":"),
+              parts.port.map({ (1...65535).contains($0) }) ?? true else { return nil }
+        parts.scheme = "https"
+        return parts.url
+    }
+}

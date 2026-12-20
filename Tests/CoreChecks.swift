@@ -23,6 +23,12 @@ import Foundation
         precondition(StreamRoute.label(for: uhd.playbackURLs(prefer4K: true)[0], index: 0).contains("4K"))
         precondition(uhd.playbackURLs(prefer4K: false).allSatisfy{ !$0.absoluteString.contains("2160p") })
         precondition(WatchMark.stamp(3700) == "1:01:40")
+        precondition(SiteAddress.https("  HTTPS://example.org/catalog?q=1  ")?.absoluteString == "https://example.org/catalog?q=1")
+        precondition(SiteAddress.https("https://w6.zona.plus/")?.host == "w6.zona.plus")
+        for bad in ["", "http://example.org", "example.org", "file:///tmp/x", "javascript:alert(1)", "https://user:pass@example.org", "https:///film", "https://", "https://a..org/film", "https://example.org/x y", "https://example.org:70000"] {
+            precondition(SiteAddress.https(bad) == nil)
+        }
+        print("OK: HTTPS site address validation")
         print("OK: catalog, search, progress, end-of-film, formatting")
     }
 }
