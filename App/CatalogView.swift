@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 private let mint = Color(red: 0.53, green: 0.94, blue: 0.77)
 private let ink = Color(red: 0.045, green: 0.058, blue: 0.070)
@@ -7,22 +6,15 @@ private let ink = Color(red: 0.045, green: 0.058, blue: 0.070)
 private struct Art: View {
     let film: Film
     var colors: [Color] {
-        switch film.id {
-        case "sita": return [.orange, .purple]
-        case "sintel": return [.blue, .indigo]
-        case "spring": return [.teal, .green]
-        case "bunny": return [.purple, .pink]
-        default: return [.indigo, .teal]
-        }
+        let tones: [[Color]] = [[.indigo,.blue],[.teal,.green],[.purple,.pink],[.orange,.purple]]
+        let index = film.id.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % tones.count }
+        return tones[index]
     }
     var body: some View {
         GeometryReader { g in
             ZStack {
                 LinearGradient(colors: colors.map{$0.opacity(0.7)} + [ink], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: film.icon).font(.system(size: min(g.size.height * 0.48, g.size.width * 0.55), weight: .light)).foregroundStyle(.white.opacity(0.65))
-                if let p = film.poster, let local = UIImage(named: p) {
-                    Image(uiImage: local).resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped()
-                }
                 LinearGradient(colors: [.clear, .black.opacity(0.44)], startPoint: .center, endPoint: .bottom)
             }.frame(width:g.size.width,height:g.size.height).clipped()
         }.accessibilityHidden(true)
@@ -33,7 +25,6 @@ private struct CatalogPlayback: Identifiable {
     let id = UUID()
     let film: Film
     let time: Double
-    var localDebugURL: URL? = nil
 }
 
 struct CatalogView: View {
@@ -48,7 +39,15 @@ struct CatalogView: View {
                     HStack { Text("SIDEX  /  CINEMA").font(.caption.monospaced().weight(.bold)).tracking(3).foregroundStyle(mint); Spacer(); Image(systemName:"film.stack").foregroundStyle(mint) }
                     Text("Твой кинозал").font(.system(size:38,weight:.heavy,design:.rounded))
                     if library.loadError && library.films.isEmpty {
-                        Text("Не удалось открыть встроенный каталог. Переустанови приложение.").foregroundStyle(.secondary)
+                        Text("Не удалось открыть каталог.").foregroundStyle(.secondary)
+                    } else if library.films.isEmpty {
+                        VStack(alignment:.leading,spacing:12) {
+                            Text("Каталог пуст").font(.title2.bold())
+                            Text("Добавь свою прямую ссылку на фильм или подключи каталог.").foregroundStyle(.secondary)
+                            NavigationLink { ImportsView() } label: {
+                                Label("Добавить источник",systemImage:"plus.circle")
+                            }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
+                        }.padding(.vertical,24)
                     } else {
                         let results = library.films.filter { $0.matches(query) }
                         if query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
@@ -81,17 +80,7 @@ struct CatalogView: View {
              }
         }
         .fullScreenCover(item:$playback) { request in
-            ScreeningView(film:request.film,resume:request.time,prefer4K:false,localDebugURL:request.localDebugURL).environmentObject(library)
-        }
-        .onAppear {
-            #if DEBUG
-            let args = ProcessInfo.processInfo.arguments
-            if playback == nil, let first = library.films.first(where:{ $0.isFeature }) {
-                if args.contains("--sidex-local-smoke"), let local = DebugVideo.localControl() {
-                    playback = CatalogPlayback(film:first,time:0,localDebugURL:local)
-                } else if args.contains("--sidex-autoplay-smoke") { start(first) }
-            }
-            #endif
+            ScreeningView(film:request.film,resume:request.time,prefer4K:false).environmentObject(library)
         }
     }
 

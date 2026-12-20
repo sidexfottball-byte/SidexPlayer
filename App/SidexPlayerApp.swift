@@ -27,8 +27,13 @@ struct SidexPlayerApp: App {
     init() {
         let store = UserDefaults.standard
         progress = store.data(forKey: "SidexPlayer.progress.v1").flatMap { try? JSONDecoder().decode([String:WatchMark].self, from:$0) } ?? [:]
-        shelves = store.data(forKey: Self.shelvesKey).flatMap { try? JSONDecoder().decode([ImportedShelf].self, from:$0) } ?? []
+        let savedShelves = store.data(forKey: Self.shelvesKey).flatMap { try? JSONDecoder().decode([ImportedShelf].self, from:$0) } ?? []
+        let importedByUser = CatalogImport.userShelves(savedShelves)
+        shelves = importedByUser
         manualFilms = store.data(forKey: Self.manualKey).flatMap { try? JSONDecoder().decode([Film].self, from:$0) } ?? []
+        if savedShelves.count != importedByUser.count, let updated = try? JSONEncoder().encode(importedByUser) {
+            store.set(updated,forKey:Self.shelvesKey)
+        }
         do {
             guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
             bundled = try Catalog.read(Data(contentsOf: url))

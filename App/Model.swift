@@ -30,8 +30,6 @@ enum StreamRoute {
         let name = url.lastPathComponent.lowercased()
         let host = url.host?.lowercased() ?? ""
         let suffix = host == "archive.org" ? " · Архив" : (host.hasSuffix(".archive.org") ? " · Прямой CDN" : "")
-        if name.contains("nasty old people") { return "Файл 576p · MP4" + suffix }
-        if name.hasSuffix("nastyoldpeoplefeaturefilm625_512kb.mp4") { return "Файл 240p · MP4" + suffix }
         if name.contains("2160p") { return "Исходник 4K · MP4" + suffix }
         if name.contains("1080p") || name.hasSuffix("-1080.mp4") { return "Файл 1080p · MP4" + suffix }
         if name.contains("720p") || name.hasSuffix("-720.mp4") { return "Файл 720p · MP4" + suffix }
@@ -64,7 +62,7 @@ struct WatchMark: Codable, Equatable {
 enum Catalog {
     static func read(_ data: Data) throws -> [Film] {
         let rows = try JSONDecoder().decode([Film].self, from: data)
-        guard !rows.isEmpty, Set(rows.map(\.id)).count == rows.count,
+        guard Set(rows.map(\.id)).count == rows.count,
               rows.allSatisfy({ !$0.id.isEmpty && !$0.urls.isEmpty && $0.urls.count == $0.sources.count && !$0.country.isEmpty }) else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -130,6 +128,10 @@ struct ImportedShelf: Identifiable, Codable {
 }
 
 enum CatalogImport {
+    static func userShelves(_ shelves: [ImportedShelf]) -> [ImportedShelf] {
+        shelves.filter { $0.id != "sidex-examples" }
+    }
+
     private struct Wire: Decodable {
         let version: Int
         let movies: [Entry]

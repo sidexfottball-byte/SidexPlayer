@@ -24,15 +24,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Smoke test on an iPhone simulator
-        env:
-          SIDEX_AUTOPLAY_SMOKE: '1'
         run: bash scripts/simulator-smoke.sh
       - uses: actions/upload-artifact@v4
         with:
           name: SidexPlayer-simulator-catalog
-          path: |
-            build/Simulator/catalog.png
-            build/Simulator/autoplay.txt
-            build/Simulator/local-playback.txt
+          path: build/Simulator/catalog.png
           if-no-files-found: error
           retention-days: 7

@@ -78,9 +78,6 @@ struct ImportsView: View {
             Section {
                 Button { form = .film } label: { Label("Добавить фильм",systemImage:"play.rectangle") }
                 Button { form = .catalog } label: { Label("Подключить каталог",systemImage:"rectangle.stack.badge.plus") }
-                if !library.shelves.contains(where:{ $0.id == "sidex-examples" }) {
-                    Button { addExamples() } label: { Label("Добавить 2 примера",systemImage:"sparkles") }
-                }
             } footer: {
                 Text("Фильмы из подключённых источников появятся в общем каталоге и откроются во встроенном плеере.")
             }
@@ -120,15 +117,6 @@ struct ImportsView: View {
         .onDisappear { refreshJob?.cancel() }
     }
 
-    private func addExamples() {
-        do {
-            guard let url = Bundle.main.url(forResource:"example-catalog",withExtension:"json") else { throw ImportProblem.invalidCatalog }
-            let example = try CatalogImport.shelf(from:Data(contentsOf:url), at:URL(string:"https://www.openbeelden.nl/")!, name:"Открытое кино")
-            library.refresh(ImportedShelf(id:"sidex-examples",name:example.name,feed:"",films:example.films))
-            status = "В каталог добавлены два полных фильма из открытых источников."
-        } catch { status = error.localizedDescription }
-    }
-
     private func reload(_ shelf: ImportedShelf) {
         guard let url = SiteAddress.https(shelf.feed), refreshJob == nil else { return }
         status = nil
@@ -161,7 +149,7 @@ private struct ImportEditor: View {
             Form {
                 Section {
                     TextField(isFilm ? "Название фильма" : "Название каталога (необязательно)",text:$name)
-                    TextField(isFilm ? "https://…/film.mp4" : "https://…/catalog.json",text:$address)
+                    TextField(isFilm ? "Прямая HTTPS-ссылка" : "HTTPS-адрес JSON-каталога",text:$address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if isFilm {
                         Picker("Страна фильма",selection:$region) {
