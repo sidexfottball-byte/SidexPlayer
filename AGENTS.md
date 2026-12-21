@@ -24,7 +24,7 @@ There is no Mac in the loop: everything is built by GitHub Actions on `macos-26`
     screenshots to the same release. It also curls the online APIs so their response shape shows in the log.
 - Local build on a Mac (optional): `brew install xcodegen && xcodegen generate && open SidexPlayer.xcodeproj`.
 - Demo mode for screenshots (launch arguments, never persisted): `-demo YES`, `-tab N` (0 Library,
-  1 Playlists, 2 Quran, 3 Online, 4 Record), `-nowplaying YES`, `-demoTrack N`, `-showtext YES`,
+  1 Playlists, 2 Quran, 3 Online; legacy 4 opens the Library recorder), `-nowplaying YES`, `-demoTrack N`, `-showtext YES`,
   `-eq YES`, `-demoArt YES`, `-demoLoop YES`, `-prayer YES`, `-appTheme dark|light`.
 
 A change is "done" only when the Actions run is green; check the build log for compile errors.

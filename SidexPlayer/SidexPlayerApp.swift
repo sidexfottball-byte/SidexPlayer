@@ -34,7 +34,11 @@ struct ContentView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @EnvironmentObject var prayer: PrayerService
-    @State private var tab = UserDefaults.standard.integer(forKey: "tab")
+    // The legacy recorder screenshot (-tab 4) now opens the inline Library panel.
+    @State private var tab: Int = {
+        let value = UserDefaults.standard.integer(forKey: "tab")
+        return (0...3).contains(value) ? value : 0
+    }()
     @State private var demoNowPlaying = false
 
     var body: some View {
@@ -51,9 +55,6 @@ struct ContentView: View {
             OnlineMusicView()
                 .tabItem { Label("Онлайн", systemImage: "globe") }
                 .tag(3)
-            RecorderView()
-                .tabItem { Label("Запись", systemImage: "mic.fill") }
-                .tag(4)
         }
         .fullScreenCover(isPresented: $demoNowPlaying) { NowPlayingView() }
         .onAppear {

@@ -1,152 +1,116 @@
 import SwiftUI
 
-struct RecorderView: View {
-    @EnvironmentObject var recorder: Recorder
-    @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
+/// The recorder lives in the Library list, so saved voices stay in the same tab.
+struct LibraryRecorderRow: View {
+    @EnvironmentObject private var recorder: Recorder
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
+    @Binding var expanded: Bool
+    let onSave: (Track) -> Void
+    @State private var startTask: Task<Void, Never>?
 
-    @State private var savedID: UUID?
-    @State private var showName = false
-    @State private var nameText = ""
-    @State private var deleteTrack: Track?
-    @State private var shareItem: ShareItem?
-    @State private var renameID: UUID?
-    @State private var showRename = false
-    @State private var renameText = ""
-
-    private var recentVoices: [Track] {
-        Array(library.sortedTracks(sort: .date, ascending: false, filter: .voice, search: "").prefix(20))
-    }
+    private var busy: Bool { recorder.isStarting || recorder.isRecording }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ScreenHeader(title: "Запись", subtitle: "Голосовые попадают в медиатеку")
+        VStack(spacing: 8) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack {
+                    Label("Запись", systemImage: "mic.fill")
+                        .font(.headline)
+                    Spacer()
+                    Image(systemName: expanded || busy ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(Theme.fgSoft)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .accessibilityLabel(expanded || busy ? "Свернуть запись" : "Запись")
+            .accessibilityIdentifier("library.recorder")
 
-                VStack(spacing: 22) {
-                    Text(formatTime(recorder.elapsed))
-                        .font(.system(size: 60, weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(recorder.isRecording ? Theme.fg : Theme.fgSoft)
+            if expanded || busy {
+                controls.padding(.bottom, 18)
+            }
+        }
+        .foregroundStyle(Theme.fg)
+        .frame(maxWidth: .infinity)
+        .glass(cornerRadius: 20)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+        .onDisappear { startTask?.cancel() } // Do not start after a late permission response.
+        .alert("Нет доступа к микрофону", isPresented: $recorder.permissionDenied) {
+            Button("Настройки") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Разреши доступ к микрофону в настройках, чтобы записывать голосовые.")
+        }
+    }
 
-                    LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
-                        .frame(height: 60)
+    private var controls: some View {
+        VStack(spacing: 22) {
+            Text(formatTime(recorder.isRecording ? recorder.elapsed : 0))
+                .font(.system(size: 60, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(recorder.isRecording ? Theme.fg : Theme.fgSoft)
 
-                    HStack(spacing: 34) {
+            LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
+                .frame(height: 60)
+
+            HStack(spacing: 34) {
+                if recorder.isRecording {
+                    Button { recorder.cancel() } label: {
+                        Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
+                            .frame(width: 56, height: 56)
+                            .glassCircle()
+                    }
+                    .accessibilityLabel("Отменить запись")
+                }
+                Button { toggleRecording() } label: {
+                    ZStack {
+                        Circle().fill(Color.clear).frame(width: 92, height: 92).glassCircle()
                         if recorder.isRecording {
-                            Button { recorder.cancel() } label: {
-                                Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
-                                    .frame(width: 56, height: 56)
-                                    .glassCircle()
-                            }
-                        }
-                        Button { toggleRecording() } label: {
-                            ZStack {
-                                Circle().fill(Color.clear).frame(width: 92, height: 92).glassCircle()
-                                if recorder.isRecording {
-                                    RoundedRectangle(cornerRadius: 9).fill(Theme.red).frame(width: 34, height: 34)
-                                } else {
-                                    Circle().fill(Theme.red).frame(width: 70, height: 70)
-                                        .shadow(color: Theme.red.opacity(0.5), radius: 12, y: 4)
-                                }
-                            }
-                        }
-                        if recorder.isRecording {
-                            Button { recorder.togglePause() } label: {
-                                Image(systemName: recorder.isPaused ? "record.circle" : "pause.fill")
-                                    .font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
-                                    .frame(width: 56, height: 56)
-                                    .glassCircle()
-                            }
+                            RoundedRectangle(cornerRadius: 9).fill(Theme.red).frame(width: 34, height: 34)
+                        } else {
+                            Circle().fill(Theme.red).frame(width: 70, height: 70)
+                                .shadow(color: Theme.red.opacity(0.5), radius: 12, y: 4)
                         }
                     }
-                    .buttonStyle(.plain)
-
-                    Text(recorder.isRecording ? (recorder.isPaused ? "Пауза" : "Идёт запись…") : "Нажми, чтобы записать голосовое")
-                        .font(.footnote).foregroundStyle(Theme.fgSoft)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
-                .glass(cornerRadius: 30)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
-
-                if !recentVoices.isEmpty {
-                    Text("Голосовые").font(.headline).foregroundStyle(Theme.fg)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 0, trailing: 20))
-                    ForEach(recentVoices) { t in
-                        TrackRow(track: t)
-                            .glassRow()
-                            .onTapGesture { player.toggle(t, in: recentVoices) }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) { deleteTrack = t } label: {
-                                    Label("Удалить", systemImage: "trash")
-                                }
-                                Button {
-                                    renameID = t.id
-                                    renameText = t.title
-                                    showRename = true
-                                } label: {
-                                    Label("Имя", systemImage: "pencil")
-                                }
-                                .tint(Theme.ink)
-                            }
-                            .swipeActions(edge: .leading) {
-                                Button {
-                                    if let url = library.shareURL(for: t) { shareItem = ShareItem(url: url) }
-                                } label: {
-                                    Label("Поделиться", systemImage: "square.and.arrow.up")
-                                }
-                                .tint(Theme.red)
-                            }
+                .disabled(recorder.isStarting)
+                .accessibilityLabel(recorder.isRecording ? "Остановить запись" : "Начать запись")
+                .accessibilityIdentifier("voice.record.toggle")
+                if recorder.isRecording {
+                    Button { recorder.togglePause() } label: {
+                        Image(systemName: recorder.isPaused ? "record.circle" : "pause.fill")
+                            .font(.title3.weight(.bold)).foregroundStyle(Theme.fg)
+                            .frame(width: 56, height: 56)
+                            .glassCircle()
                     }
+                    .accessibilityLabel(recorder.isPaused ? "Продолжить запись" : "Приостановить запись")
                 }
             }
-            .brandedList()
-            .alert("Нет доступа к микрофону", isPresented: $recorder.permissionDenied) {
-                Button("Настройки") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Разреши доступ к микрофону в настройках, чтобы записывать голосовые.")
-            }
-            .textPrompt("Название записи", isPresented: $showName, text: $nameText, actionTitle: "Сохранить") { name in
-                guard let id = savedID else { return }
-                library.rename(id, to: name)
-                if let t = library.track(id) { player.trackRenamed(t) }
-            }
-            .confirmationDialog("Удалить голосовое?", isPresented: Binding(
-                get: { deleteTrack != nil }, set: { if !$0 { deleteTrack = nil } }
-            ), titleVisibility: .visible, presenting: deleteTrack) { t in
-                Button("Удалить «\(t.title)»", role: .destructive) {
-                    player.trackDeleted(t.id)
-                    library.delete(t.id)
-                }
-            }
-            .textPrompt("Переименовать", isPresented: $showRename, text: $renameText) { name in
-                guard let id = renameID else { return }
-                library.rename(id, to: name)
-                if let t = library.track(id) { player.trackRenamed(t) }
-            }
-            .shareSheet($shareItem)
-            .miniPlayerInset()
+            .buttonStyle(.plain)
+
+            Text(recorder.isRecording ? (recorder.isPaused ? "Пауза" : "Идёт запись…") : "Нажми, чтобы записать голосовое")
+                .font(.footnote).foregroundStyle(Theme.fgSoft)
         }
     }
 
     private func toggleRecording() {
         if recorder.isRecording {
-            if let result = recorder.stop() {
-                let t = library.addRecording(url: result.url, duration: result.duration)
-                savedID = t.id
-                nameText = t.title
-                showName = true
-            }
+            guard let result = recorder.stop() else { return }
+            onSave(library.addRecording(url: result.url, duration: result.duration))
         } else {
+            guard !recorder.isStarting else { return }
             player.pause()
-            Task { await recorder.start() }
+            startTask?.cancel()
+            startTask = Task { await recorder.start() }
         }
     }
 }

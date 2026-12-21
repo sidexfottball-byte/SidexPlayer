@@ -3,6 +3,7 @@ import AVFoundation
 
 @MainActor
 final class Recorder: ObservableObject {
+    @Published private(set) var isStarting = false
     @Published private(set) var isRecording = false
     @Published private(set) var isPaused = false
     @Published private(set) var elapsed: Double = 0
@@ -13,9 +14,13 @@ final class Recorder: ObservableObject {
     private var timer: Timer?
 
     func start() async {
+        guard !isRecording, !isStarting, !Task.isCancelled else { return }
+        isStarting = true
+        defer { isStarting = false }
         let granted: Bool = await withCheckedContinuation { cont in
             AVAudioSession.sharedInstance().requestRecordPermission { ok in cont.resume(returning: ok) }
         }
+        guard !Task.isCancelled else { return }
         guard granted else {
             permissionDenied = true
             return

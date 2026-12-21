@@ -13,6 +13,9 @@ struct LibraryView: View {
     @State private var importFolder = false
     @State private var showSettings = false
     @State private var shareItem: ShareItem?
+    @State private var showRecorder = UserDefaults.standard.bool(forKey: "demo")
+        && UserDefaults.standard.integer(forKey: "tab") == 4
+    @State private var namingNewRecording = false
 
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -38,6 +41,14 @@ struct LibraryView: View {
             List {
                 ScreenHeader(title: "Медиатека", subtitle: library.tracks.isEmpty ? nil : countText(library.tracks.count))
 
+                LibraryRecorderRow(expanded: $showRecorder) { track in
+                    // Keep the naming prompt on the Library, not on the collapsing row.
+                    showRecorder = false
+                    search = ""
+                    filter = .voice
+                    startRename(track, newRecording: true)
+                }
+
                 CollectionTiles()
 
                 Picker("Тип", selection: $filter) {
@@ -47,6 +58,12 @@ struct LibraryView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+
+                if library.tracks.isEmpty && !showRecorder {
+                    emptyLibrary
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
 
                 if !items.isEmpty {
                     Button {
@@ -84,6 +101,14 @@ struct LibraryView: View {
                             .tint(.blue)
                         }
                         .swipeActions(edge: .leading) {
+                            if t.kind == .voice {
+                                Button {
+                                    if let url = library.shareURL(for: t) { shareItem = ShareItem(url: url) }
+                                } label: {
+                                    Label("Поделиться", systemImage: "square.and.arrow.up")
+                                }
+                                .tint(Theme.red)
+                            }
                             Button { library.toggleFavorite(t) } label: {
                                 Label("Избранное", systemImage: library.isFavorite(t) ? "heart.slash" : "heart")
                             }
@@ -110,22 +135,7 @@ struct LibraryView: View {
             }
             .brandedList()
             .overlay {
-                if library.tracks.isEmpty {
-                    VStack(spacing: 14) {
-                        SDMark(size: 110)
-                        Text("Нажми «+», чтобы добавить музыку из Файлов, или запиши голосовое.")
-                            .font(.subheadline).foregroundStyle(Theme.fgSoft).multilineTextAlignment(.center)
-                        Button { showImporter = true } label: {
-                            Text("Добавить музыку").fontWeight(.semibold).foregroundStyle(.white)
-                                .padding(.horizontal, 22).padding(.vertical, 12)
-                                .background(Capsule().fill(Theme.red))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(28)
-                    .glass(cornerRadius: 28)
-                    .padding(24)
-                } else if library.isImporting {
+                if library.isImporting {
                     ProgressView("Импорт…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
@@ -166,7 +176,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            .textPrompt("Переименовать", isPresented: $showRename, text: $renameText) { name in
+            .textPrompt(namingNewRecording ? "Название записи" : "Переименовать",
+                        isPresented: $showRename, text: $renameText,
+                        actionTitle: namingNewRecording ? "Сохранить" : "Готово") { name in
                 guard let id = renameID else { return }
                 library.rename(id, to: name)
                 if let t = library.track(id) { player.trackRenamed(t) }
@@ -186,11 +198,28 @@ struct LibraryView: View {
         }
     }
 
+    private var emptyLibrary: some View {
+        VStack(spacing: 14) {
+            SDMark(size: 110)
+            Text("Нажми «+», чтобы добавить музыку из Файлов, или запиши голосовое.")
+                .font(.subheadline).foregroundStyle(Theme.fgSoft).multilineTextAlignment(.center)
+            Button { showImporter = true } label: {
+                Text("Добавить музыку").fontWeight(.semibold).foregroundStyle(.white)
+                    .padding(.horizontal, 22).padding(.vertical, 12)
+                    .background(Capsule().fill(Theme.red))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(28)
+        .glass(cornerRadius: 28)
+    }
+
     private var deleteBinding: Binding<Bool> {
         Binding(get: { deleteTrack != nil }, set: { if !$0 { deleteTrack = nil } })
     }
 
-    private func startRename(_ t: Track) {
+    private func startRename(_ t: Track, newRecording: Bool = false) {
+        namingNewRecording = newRecording
         renameID = t.id
         renameText = t.title
         showRename = true
