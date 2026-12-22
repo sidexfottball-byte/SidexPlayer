@@ -1,8 +1,8 @@
-name: Recorder Library test IPA
+name: Voice Studio test IPA
 
 on:
   push:
-    branches: ['qa/recorder-in-library']
+    branches: ['qa/voice-studio-beatbox']
   workflow_dispatch:
 
 permissions:
@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/qa/recorder-in-library'
+    if: github.ref == 'refs/heads/qa/voice-studio-beatbox'
     runs-on: macos-26-intel
-    timeout-minutes: 18
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +27,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" MARKETING_VERSION="1.${{ github.run_number }}" \
             build 2>&1 | tee build.log
+      - name: Check offline voice effects against generated audio
+        run: |
+          set -o pipefail
+          swiftc -swift-version 5 SidexPlayer/VoiceStudioAudio.swift Tests/VoiceStudioDSPCheck.swift -o "$RUNNER_TEMP/voice-studio-check"
+          "$RUNNER_TEMP/voice-studio-check" | tee voice-dsp-report.txt
       - name: Verify and package
         run: |
           set -eu
@@ -35,9 +40,20 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print NSMicrophoneUsageDescription' "$app/Info.plist"
           mkdir Payload
           cp -R "$app" Payload/
-          zip -qry SidexPlayer-Recorder-Library-test.ipa Payload
+          zip -qry SidexPlayer-Voice-Studio-test.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SidexPlayer-Recorder-Library-test
-          path: SidexPlayer-Recorder-Library-test.ipa
+          name: SidexPlayer-Voice-Studio-test
+          path: SidexPlayer-Voice-Studio-test.ipa
           if-no-files-found: error
+      - name: Check the real Library long-press path on iPhone simulator
+        run: bash scripts/test-voice-studio-ui.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-studio-test-evidence
+          path: |
+            voice-dsp-report.txt
+            voice-studio-ui-artifacts/*.png
+            voice-studio-ui-artifacts/*.txt
+          if-no-files-found: warn

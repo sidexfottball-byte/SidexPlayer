@@ -9,6 +9,8 @@ final class Recorder: ObservableObject {
     @Published private(set) var elapsed: Double = 0
     @Published private(set) var levels: [Float] = Array(repeating: 0, count: 40)
     @Published var permissionDenied = false
+    @Published var startError = false
+    @Published private(set) var peakDB: Float = -160
 
     private var recorder: AVAudioRecorder?
     private var timer: Timer?
@@ -27,18 +29,29 @@ final class Recorder: ObservableObject {
         }
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            // Measurement avoids speech enhancement flattening kick transients and hi-hats.
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
+            try? session.setPreferredSampleRate(48_000)
             try session.setActive(true)
-            let url = Storage.mediaDir.appendingPathComponent(UUID().uuidString + ".m4a")
+            let rate = session.sampleRate
+            guard rate.isFinite && rate > 0 else { throw CocoaError(.fileWriteUnknown) }
+            let url = Storage.mediaDir.appendingPathComponent(UUID().uuidString + ".wav")
             let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 44100,
+                AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                AVSampleRateKey: rate,
                 AVNumberOfChannelsKey: 1,
-                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+                AVLinearPCMBitDepthKey: 24,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
             ]
             let r = try AVAudioRecorder(url: url, settings: settings)
             r.isMeteringEnabled = true
-            guard r.record() else { restoreSession(); return }
+            guard r.record() else {
+                _ = r.deleteRecording()
+                throw CocoaError(.fileWriteUnknown)
+            }
+            peakDB = -160
             recorder = r
             isRecording = true
             isPaused = false
@@ -48,6 +61,7 @@ final class Recorder: ObservableObject {
                 Task { @MainActor in self?.tick() }
             }
         } catch {
+            startError = true
             restoreSession()
         }
     }
@@ -95,6 +109,7 @@ final class Recorder: ObservableObject {
         guard !isPaused else { return }
         elapsed = r.currentTime
         r.updateMeters()
+        peakDB = r.peakPower(forChannel: 0)
         let db = r.averagePower(forChannel: 0)
         let norm = max(0, min(1, (db + 50) / 50))
         levels.removeFirst()

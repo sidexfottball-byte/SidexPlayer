@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
+    @EnvironmentObject private var recorder: Recorder
+    @State private var studioTrack: Track?
 
     @AppStorage("librarySort") private var sortRaw = SortOption.date.rawValue
     @AppStorage("librarySortAscending") private var ascending = false
@@ -119,6 +121,16 @@ struct LibraryView: View {
                             .tint(Theme.ink)
                         }
                         .contextMenu {
+                            if t.kind == .voice, t.remoteURL == nil {
+                                Button {
+                                    player.pause()
+                                    studioTrack = t
+                                } label: {
+                                    Label("Обработать запись", systemImage: "slider.horizontal.3")
+                                }
+                                .disabled(recorder.isRecording || recorder.isStarting)
+                                .accessibilityIdentifier("voice.studio.open")
+                            }
                             Button { player.toggle(t, in: items) } label: { Label("Слушать", systemImage: "play") }
                             Button { library.toggleFavorite(t) } label: {
                                 Label(library.isFavorite(t) ? "Убрать из избранного" : "В избранное",
@@ -183,6 +195,7 @@ struct LibraryView: View {
                 library.rename(id, to: name)
                 if let t = library.track(id) { player.trackRenamed(t) }
             }
+            .sheet(item: $studioTrack) { t in VoiceStudioView(track: t) }
             .sheet(item: $playlistTrack) { t in AddToPlaylistSheet(trackIDs: [t.id]) }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .shareSheet($shareItem)

@@ -38,7 +38,8 @@ A change is "done" only when the Actions run is green; check the build log for c
 | `SidexPlayer/Library.swift` | Library store (`Documents/library.json` + `Documents/Media/`), import/convert, downloads, favourites/history/smart lists, sharing copies |
 | `SidexPlayer/Player.swift` | Playback on two `AVPlayer`s (crossfade), queue, shuffle/repeat, A–B loop, sleep timer, lock-screen info, artwork tint, widget bridge |
 | `SidexPlayer/Equalizer.swift` | 5-band EQ via `MTAudioProcessingTap` (biquads), also measures loudness for the visualiser |
-| `SidexPlayer/Recorder.swift` | Voice recording (AAC m4a) |
+| `SidexPlayer/Recorder.swift` | Dry mono PCM WAV recording and input peak meter |
+| `SidexPlayer/VoiceStudioAudio.swift`, `Views/VoiceStudioView.swift` | Non-destructive offline editor; bounded A/B audition and streaming WAV export |
 | `SidexPlayer/Online.swift` | Quran (mp3quran.net) and Audius services |
 | `SidexPlayer/Lyrics.swift` | LRCLIB lyrics and alquran.cloud translation |
 | `SidexPlayer/Prayer.swift` | Aladhan prayer times, city catalogue, local notifications |

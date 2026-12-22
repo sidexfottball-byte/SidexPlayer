@@ -44,12 +44,12 @@ final class Library: ObservableObject {
         lastPlayed = store.lastPlayed ?? [:]
     }
 
-    private func save() {
+    private func save() { try? persist() }
+
+    private func persist() throws {
         let store = Store(tracks: tracks, playlists: playlists, favorites: favoriteItems, history: historyItems,
                           playCounts: playCounts, lastPlayed: lastPlayed)
-        if let data = try? JSONEncoder().encode(store) {
-            try? data.write(to: Storage.storeURL, options: .atomic)
-        }
+        try JSONEncoder().encode(store).write(to: Storage.storeURL, options: .atomic)
     }
 
     // MARK: - Tracks
@@ -139,6 +139,36 @@ final class Library: ObservableObject {
         tracks.append(t)
         save()
         return t
+    }
+
+    /// Takes ownership of a completed temporary WAV, not of the source recording.
+    /// Keep library.json and the media directory in sync even if storage is full.
+    @discardableResult
+    func addProcessedRecording(url: URL, duration: Double, source: Track) throws -> Track {
+        guard url.standardizedFileURL != source.fileURL.standardizedFileURL,
+              url.pathExtension.lowercased() == "wav", duration.isFinite, duration > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let titleBase = source.title + " · Обработка"
+        var title = titleBase
+        var n = 1
+        let existingTitles = Set(tracks.map(\.title))
+        while existingTitles.contains(title) { n += 1; title = titleBase + " \(n)" }
+        let id = UUID()
+        let name = id.uuidString + ".wav"
+        let final = Storage.mediaDir.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: url, to: final)
+        let copy = Track(id: id, title: title, artist: source.artist, fileName: name,
+                         artworkFileName: nil, kind: .voice, dateAdded: Date(), duration: duration)
+        tracks.append(copy)
+        do {
+            try persist()
+        } catch {
+            tracks.removeAll { $0.id == id }
+            try? FileManager.default.removeItem(at: final)
+            throw error
+        }
+        return copy
     }
 
     func rename(_ id: UUID, to newTitle: String) {

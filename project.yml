@@ -92,3 +92,36 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  VoiceStudioUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [VoiceStudioUITests]
+    dependencies:
+      - target: SidexPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidex.player.voicestudiouitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SidexPlayer
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  SidexPlayer:
+    build:
+      targets:
+        SidexPlayer: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  VoiceStudioQA:
+    build:
+      targets:
+        SidexPlayer: all
+        VoiceStudioUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: VoiceStudioUITests
+          parallelizable: false

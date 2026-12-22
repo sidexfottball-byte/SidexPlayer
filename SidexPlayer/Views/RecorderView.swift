@@ -43,6 +43,11 @@ struct LibraryRecorderRow: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
         .onDisappear { startTask?.cancel() } // Do not start after a late permission response.
+        .alert("Не удалось начать запись", isPresented: $recorder.startError) {
+            Button("Закрыть", role: .cancel) {}
+        } message: {
+            Text("Проверь, что микрофон доступен и в памяти достаточно места.")
+        }
         .alert("Нет доступа к микрофону", isPresented: $recorder.permissionDenied) {
             Button("Настройки") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -61,6 +66,14 @@ struct LibraryRecorderRow: View {
 
             LevelMeter(levels: recorder.levels, active: recorder.isRecording && !recorder.isPaused)
                 .frame(height: 60)
+
+            if recorder.isRecording && !recorder.isPaused {
+                let peak = recorder.peakDB
+                Text(peak >= -1 ? "Почти перегруз · отодвинь микрофон" :
+                     (peak > -90 ? String(format: "Пик %.0f дБ", peak) : "Пик ниже −90 дБ"))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(peak >= -1 ? Theme.red : Theme.fgSoft)
+            }
 
             HStack(spacing: 34) {
                 if recorder.isRecording {
