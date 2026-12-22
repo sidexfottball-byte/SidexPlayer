@@ -36,8 +36,13 @@ final class VoiceStudioUITests: XCTestCase {
         let row = app.staticTexts[title].firstMatch
         XCTAssertTrue(waitForHittable(row, in: app, scroll: true), "Fixture not visible in real library")
         row.press(forDuration: 1.0)
-        let menu = app.buttons["Обработать запись"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 8), "Voice recording has no edit context-menu action")
+        // iOS may expose SwiftUI's native context menu as MenuItem rather than Button.
+        let menu = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "voice.studio.open", "Обработать запись")).firstMatch
+        let visible = menu.waitForExistence(timeout: 15)
+        print("SIDEX_CONTEXT_HIERARCHY_BEGIN\n" + app.debugDescription + "\nSIDEX_CONTEXT_HIERARCHY_END")
+        screenshot("00-context-menu", app)
+        XCTAssertTrue(visible && menu.isHittable, "No accessible editor action after long press")
         menu.tap()
         XCTAssertTrue(app.navigationBars["Обработка записи"].waitForExistence(timeout: 10),
                       "Editor did not open")

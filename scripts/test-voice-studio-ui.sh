@@ -107,7 +107,7 @@ if manifest.exists():
     for record in walk(json.loads(manifest.read_text())):
         name = record.get("suggestedHumanReadableName", "")
         file = record.get("exportedFileName", "")
-        for prefix in ("01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy"):
+        for prefix in ("00-context-menu","01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy"):
             if prefix in name and file.endswith(".png") and (folder/file).is_file():
                 shutil.copyfile(folder/file, root/(prefix+".png"))
 PY

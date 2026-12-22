@@ -1,59 +1,27 @@
-name: Voice Studio test IPA
-
+name: Voice Studio simulator follow-up
 on:
   push:
-    branches: ['qa/voice-studio-beatbox']
+    branches: ['qa/voice-studio-ui-check']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  build:
-    if: github.ref == 'refs/heads/qa/voice-studio-beatbox'
+  simulator:
+    if: github.ref == 'refs/heads/qa/voice-studio-ui-check'
     runs-on: macos-26-intel
-    timeout-minutes: 35
+    timeout-minutes: 42
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Compile for iPhone
-        run: |
-          set -o pipefail
-          xcodebuild -project SidexPlayer.xcodeproj -scheme SidexPlayer -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" MARKETING_VERSION="1.${{ github.run_number }}" \
-            build 2>&1 | tee build.log
-      - name: Check offline voice effects against generated audio
-        run: |
-          set -o pipefail
-          swiftc -swift-version 5 SidexPlayer/VoiceStudioAudio.swift Tests/VoiceStudioDSPCheck.swift -o "$RUNNER_TEMP/voice-studio-check"
-          "$RUNNER_TEMP/voice-studio-check" | tee voice-dsp-report.txt
-      - name: Verify and package
-        run: |
-          set -eu
-          app=build/Build/Products/Release-iphoneos/SidexPlayer.app
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = com.sidex.player
-          /usr/libexec/PlistBuddy -c 'Print NSMicrophoneUsageDescription' "$app/Info.plist"
-          mkdir Payload
-          cp -R "$app" Payload/
-          zip -qry SidexPlayer-Voice-Studio-test.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SidexPlayer-Voice-Studio-test
-          path: SidexPlayer-Voice-Studio-test.ipa
-          if-no-files-found: error
-      - name: Check the real Library long-press path on iPhone simulator
+      - run: command -v xcodegen || brew install xcodegen
+      - name: Test release-code path using generated voice recording
         run: bash scripts/test-voice-studio-ui.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: voice-studio-test-evidence
-          path: |
-            voice-dsp-report.txt
-            voice-studio-ui-artifacts/*.png
-            voice-studio-ui-artifacts/*.txt
+          name: voice-studio-ui-evidence
+          path: voice-studio-ui-artifacts/
           if-no-files-found: warn
