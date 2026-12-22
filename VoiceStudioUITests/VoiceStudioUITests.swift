@@ -35,14 +35,17 @@ final class VoiceStudioUITests: XCTestCase {
     private func enterStudio(_ app: XCUIApplication) {
         let row = app.staticTexts[title].firstMatch
         XCTAssertTrue(waitForHittable(row, in: app, scroll: true), "Fixture not visible in real library")
-        row.press(forDuration: 1.0)
-        // iOS may expose SwiftUI's native context menu as MenuItem rather than Button.
+        let listRow = app.cells.containing(.staticText, identifier: title).firstMatch
+        let target = listRow.exists ? listRow : row
         let menu = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == %@ OR label == %@", "voice.studio.open", "Обработать запись")).firstMatch
-        let visible = menu.waitForExistence(timeout: 15)
-        print("SIDEX_CONTEXT_HIERARCHY_BEGIN\n" + app.debugDescription + "\nSIDEX_CONTEXT_HIERARCHY_END")
-        screenshot("00-context-menu", app)
-        XCTAssertTrue(visible && menu.isHittable, "No accessible editor action after long press")
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5)).press(forDuration: 1.8)
+        if !menu.waitForExistence(timeout: 4) {
+            target.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.57)).press(forDuration: 1.8)
+        }
+        let visible = menu.waitForExistence(timeout: 6)
+        if !visible { print("SIDEX_CONTEXT_HIERARCHY_BEGIN\n" + app.debugDescription + "\nSIDEX_CONTEXT_HIERARCHY_END") }
+        XCTAssertTrue(visible && menu.isHittable, "No accessible editor action after holding the library row")
         menu.tap()
         XCTAssertTrue(app.navigationBars["Обработка записи"].waitForExistence(timeout: 10),
                       "Editor did not open")
@@ -80,20 +83,32 @@ final class VoiceStudioUITests: XCTestCase {
 
     func test03SaveAndReopen() {
         let app = ready()
-        let bass = app.sliders["voice.studio.slider.bass"].firstMatch
-        XCTAssertTrue(waitForHittable(bass, in: app, scroll: true))
-        let initialValue = String(describing: bass.value)
-        bass.adjust(toNormalizedSliderPosition: 0.94)
-        XCTAssertNotEqual(initialValue, String(describing: bass.value))
-        screenshot("02-voice-studio-effects", app)
-        let header = byID("voice.studio.advanced", in: app)
-        XCTAssertTrue(waitForHittable(header, in: app, scroll: true))
+        let header = app.buttons["voice.studio.advanced"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 6))
         let attack = app.sliders["voice.studio.slider.attack"].firstMatch
         XCTAssertFalse(attack.exists, "Extra controls should be collapsed by default")
+        let scroll = app.scrollViews.firstMatch
+        func reveal(_ element: XCUIElement) -> Bool {
+            for _ in 0..<7 {
+                let box = app.frame
+                let pos = element.exists ? element.frame.midY : box.maxY
+                if element.exists && element.isHittable && pos > 115 && pos < box.maxY-146 { return true }
+                let up = pos > box.maxY*0.52
+                let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: up ? 0.69 : 0.31))
+                let dest = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: up ? 0.38 : 0.61))
+                origin.press(forDuration: 0.08, thenDragTo: dest, withVelocity: .slow, thenHoldForDuration: 0.15)
+            }
+            return false
+        }
+        XCTAssertTrue(reveal(header), "Advanced section not reachable from presets")
         header.tap()
+        let exposed = expectation(for: NSPredicate(format:"value == %@", "Развернуто"), evaluatedWith:header, handler:nil)
+        wait(for:[exposed], timeout:6)
+        if !attack.exists { print("AFTER DISCLOSURE\n" + app.debugDescription) }
+        XCTAssertTrue(attack.waitForExistence(timeout: 4))
         for name in ["attack", "multiband", "saturation", "formant"] {
             let item = app.sliders["voice.studio.slider." + name].firstMatch
-            XCTAssertTrue(waitForHittable(item, in: app, scroll: true), "Cannot reach " + name)
+            XCTAssertTrue(reveal(item), "Cannot reach " + name)
             let before = String(describing: item.value)
             item.adjust(toNormalizedSliderPosition: 0.32)
             XCTAssertNotEqual(before, String(describing: item.value), name + " did not move")

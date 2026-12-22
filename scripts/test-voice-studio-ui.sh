@@ -133,6 +133,7 @@ p = Path(os.environ["CONTAINER"]) / "Documents"
 tracks = json.loads((p/"library.json").read_text())["tracks"]
 trace=(Path(os.environ["ARTIFACTS"])/"timings.txt").read_text().splitlines()
 assert len([l for l in trace if "wet.clock" in l]) >= 2, "Two wet auditions did not advance their hardware playback clock"
+assert any("advanced.open" in l for l in trace), "No actual disclosure tap"
 assert any("dry.play" in l for l in trace), "No original audition"
 assert len(tracks)==2, f"Expected exactly two recordings, got {len(tracks)}"
 original = next(t for t in tracks if t["id"].lower()=="1c4e9ab6-57c4-41a4-9c9c-385d05618a01")

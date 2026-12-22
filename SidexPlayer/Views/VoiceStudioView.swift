@@ -52,6 +52,7 @@ struct VoiceStudioView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     previewCard
                     presetsCard
+                    advancedCard
                     effectCard(title: "Тембр", symbol: "waveform.path") {
                         effectSlider("Бас", symbol: "speaker.wave.1", value: $settings.bass,
                                      range: -12...12, step: 0.5, unit: "дБ", signed: true, id: "bass")
@@ -85,7 +86,6 @@ struct VoiceStudioView: View {
                         Text("Изменяет высоту голоса без ускорения записи.")
                             .font(.footnote).foregroundStyle(muted)
                     }
-                    advancedCard
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
@@ -136,6 +136,7 @@ struct VoiceStudioView: View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { advancedExpanded.toggle() }
+                voiceStudioTrace(advancedExpanded ? "advanced.open" : "advanced.close")
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "slider.horizontal.3")
