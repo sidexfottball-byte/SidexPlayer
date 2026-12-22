@@ -263,7 +263,9 @@ final class VoiceStudioAudio: ObservableObject {
         let channelCount = input.processingFormat.channelCount
         guard rate.isFinite, rate > 0, channelCount > 0, channelCount <= 2,
               let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channelCount),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else { throw VoiceStudioFailure.format }
+              let fxFormat = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+              let buffer = AVAudioPCMBuffer(pcmFormat: fxFormat, frameCapacity: 4096),
+              let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else { throw VoiceStudioFailure.format }
         let start = min(input.length - 1, max(0, AVAudioFramePosition(startSeconds * rate)))
         let length = limitSeconds.map { min(input.length - start, AVAudioFramePosition($0 * rate)) } ?? input.length
         let engine = AVAudioEngine()
@@ -293,13 +295,18 @@ final class VoiceStudioAudio: ObservableObject {
         space.loadFactoryPreset(.mediumRoom)
         space.wetDryMix = Float(min(100, max(0, settings.reverb))) * 0.65
         space.bypass = settings.reverb == 0
-        for effect in [node as AVAudioNode, pitch, eq, echo, space] { engine.attach(effect) }
-        engine.connect(node, to: pitch, format: format)
-        engine.connect(pitch, to: eq, format: format)
-        engine.connect(eq, to: echo, format: format)
-        engine.connect(echo, to: space, format: format)
-        engine.connect(space, to: engine.mainMixerNode, format: format)
-        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        // The system reverb may reject a mono bus with a non-catchable NSException.
+        // Explicitly adapt all sources to standard stereo before the effect chain.
+        // Keep the player's source format and fold the result back to mono for mono files.
+        let inputMixer = AVAudioMixerNode()
+        for effect in [node as AVAudioNode, inputMixer, pitch, eq, echo, space] { engine.attach(effect) }
+        engine.connect(node, to: inputMixer, format: format)
+        engine.connect(inputMixer, to: pitch, format: fxFormat)
+        engine.connect(pitch, to: eq, format: fxFormat)
+        engine.connect(eq, to: echo, format: fxFormat)
+        engine.connect(echo, to: space, format: fxFormat)
+        engine.connect(space, to: engine.mainMixerNode, format: fxFormat)
+        try engine.enableManualRenderingMode(.offline, format: fxFormat, maximumFrameCount: 4096)
         defer { node.stop(); engine.stop() }
         if limitSeconds == nil {
             node.scheduleFile(input, at: nil, completionHandler: nil)
@@ -330,8 +337,20 @@ final class VoiceStudioAudio: ObservableObject {
                 case .success:
                     guard buffer.frameLength > 0 else { throw VoiceStudioFailure.rendering }
                     retries = 0
-                    dynamics.process(buffer)
-                    try output.write(from: buffer)
+                    if channelCount == 1 {
+                        mono.frameLength = buffer.frameLength
+                        guard let leftRight = buffer.floatChannelData, let out = mono.floatChannelData else {
+                            throw VoiceStudioFailure.format
+                        }
+                        for i in 0..<Int(buffer.frameLength) {
+                            out[0][i] = 0.5 * (leftRight[0][i] + leftRight[1][i])
+                        }
+                        dynamics.process(mono)
+                        try output.write(from: mono)
+                    } else {
+                        dynamics.process(buffer)
+                        try output.write(from: buffer)
+                    }
                     frames += AVAudioFramePosition(buffer.frameLength)
                 case .cannotDoInCurrentContext, .insufficientDataFromInputNode:
                     retries += 1
