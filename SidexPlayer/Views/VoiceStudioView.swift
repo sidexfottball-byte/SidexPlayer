@@ -9,6 +9,7 @@ struct VoiceStudioView: View {
     @StateObject private var audio = VoiceStudioAudio()
     @State private var settings = VoiceSettings.neutral
     @State private var original = false
+    @State private var advancedExpanded = false
     @State private var saveTask: Task<Void, Never>?
     @State private var isSaving = false
     @State private var saveError: String?
@@ -24,14 +25,15 @@ struct VoiceStudioView: View {
     }
 
     private static let presets: [Preset] = [
-        Preset(title: "Битбокс", symbol: "waveform", settings: build(bass: 5, presence: 3, compression: 38, deEss: 18)),
+        Preset(title: "Ритм", symbol: "waveform", settings: build(bass: 5, presence: 3, compression: 38, deEss: 18, attack: 14, multiband: 12, saturation: 8)),
         Preset(title: "Глубокий бас", symbol: "speaker.wave.2.fill", settings: build(bass: 9, presence: -1, compression: 27, deEss: 0)),
         Preset(title: "Чистый вокал", symbol: "mic.fill", settings: build(bass: 0, presence: 2, compression: 30, deEss: 35, reverb: 7)),
         Preset(title: "Студия", symbol: "slider.horizontal.3", settings: build(bass: 2, presence: 2, compression: 35, deEss: 25, reverb: 18, delay: 4))
     ]
 
     private static func build(bass: Double = 0, presence: Double = 0, compression: Double = 0,
-                              deEss: Double = 0, reverb: Double = 0, delay: Double = 0, pitch: Double = 0) -> VoiceSettings {
+                              deEss: Double = 0, reverb: Double = 0, delay: Double = 0, pitch: Double = 0, attack: Double = 0, multiband: Double = 0,
+                              saturation: Double = 0, formant: Double = 0) -> VoiceSettings {
         var result = VoiceSettings.neutral
         result.bass = bass
         result.presence = presence
@@ -40,6 +42,7 @@ struct VoiceStudioView: View {
         result.reverb = reverb
         result.delay = delay
         result.pitch = pitch
+        result.attack = attack; result.multiband = multiband; result.saturation = saturation; result.formant = formant
         return result
     }
 
@@ -82,6 +85,7 @@ struct VoiceStudioView: View {
                         Text("Изменяет высоту голоса без ускорения записи.")
                             .font(.footnote).foregroundStyle(muted)
                     }
+                    advancedCard
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
@@ -126,6 +130,49 @@ struct VoiceStudioView: View {
         )) {
             Button("OK", role: .cancel) { saveError = nil }
         } message: { Text(saveError ?? "Попробуй ещё раз.") }
+    }
+
+    private var advancedCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { advancedExpanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "slider.horizontal.3")
+                    Text("Дополнительные эффекты").font(.headline.weight(.bold))
+                    Spacer(minLength: 4)
+                    Image(systemName: advancedExpanded ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(muted)
+                }
+                .foregroundStyle(Theme.paper)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(advancedExpanded ? "Развернуто" : "Свернуто")
+            .accessibilityIdentifier("voice.studio.advanced")
+            if advancedExpanded {
+                effectSlider("Контур атаки", symbol: "bolt", value: $settings.attack,
+                             range: 0...100, unit: "%", id: "attack")
+                separator
+                effectSlider("Компрессия по полосам", symbol: "waveform.path", value: $settings.multiband,
+                             range: 0...100, unit: "%", id: "multiband")
+                separator
+                effectSlider("Насыщение", symbol: "waveform", value: $settings.saturation,
+                             range: 0...100, unit: "%", id: "saturation")
+                separator
+                effectSlider("Формантный фильтр", symbol: "mic", value: $settings.formant,
+                             range: 0...100, unit: "%", id: "formant")
+                Text("Подчёркивает резонансы голоса, не меняя высоту ноты.")
+                    .font(.footnote).foregroundStyle(muted)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.05)))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+        }
     }
 
     private var previewCard: some View {
@@ -223,7 +270,7 @@ struct VoiceStudioView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
-                    .accessibilityIdentifier("voice.studio.preset.\(preset.title)")
+                    .accessibilityIdentifier("voice.studio.preset.\(preset.title == "Ритм" ? "Битбокс" : preset.title)")
                 }
             }
         }

@@ -1,7 +1,7 @@
 import XCTest
 
 final class VoiceStudioUITests: XCTestCase {
-    private let title = "Тестовый битбокс"
+    private let title = "Проверка голоса"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -53,7 +53,7 @@ final class VoiceStudioUITests: XCTestCase {
         app.launchArguments = ["-appTheme", "dark", "-tab", "0", "-voiceStudioQA"]
         app.launch(); enterStudio(app)
         let preset = byID("voice.studio.preset.Битбокс", in: app)
-        XCTAssertTrue(waitForHittable(preset, in: app, scroll: true)); preset.tap()
+        XCTAssertTrue(waitForHittable(preset, in: app, scroll: true)); XCTAssertTrue(preset.label.contains("Ритм")); preset.tap()
         return app
     }
 
@@ -86,6 +86,19 @@ final class VoiceStudioUITests: XCTestCase {
         bass.adjust(toNormalizedSliderPosition: 0.94)
         XCTAssertNotEqual(initialValue, String(describing: bass.value))
         screenshot("02-voice-studio-effects", app)
+        let header = byID("voice.studio.advanced", in: app)
+        XCTAssertTrue(waitForHittable(header, in: app, scroll: true))
+        let attack = app.sliders["voice.studio.slider.attack"].firstMatch
+        XCTAssertFalse(attack.exists, "Extra controls should be collapsed by default")
+        header.tap()
+        for name in ["attack", "multiband", "saturation", "formant"] {
+            let item = app.sliders["voice.studio.slider." + name].firstMatch
+            XCTAssertTrue(waitForHittable(item, in: app, scroll: true), "Cannot reach " + name)
+            let before = String(describing: item.value)
+            item.adjust(toNormalizedSliderPosition: 0.32)
+            XCTAssertNotEqual(before, String(describing: item.value), name + " did not move")
+        }
+        screenshot("04-voice-studio-advanced", app)
         let save = byID("voice.studio.saveCopy", in: app)
         XCTAssertTrue(waitForHittable(save, in: app)); save.tap()
         let copy = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label != %@", title, title)).firstMatch

@@ -10,6 +10,10 @@ struct VoiceSettings: Equatable, Sendable {
     var reverb: Double = 0
     var delay: Double = 0
     var pitch: Double = 0
+    var attack: Double = 0
+    var multiband: Double = 0
+    var saturation: Double = 0
+    var formant: Double = 0
     static let neutral = VoiceSettings()
 }
 
@@ -437,6 +441,7 @@ final class VoiceStudioAudio: ObservableObject {
         node.play()
         let tail = limitSeconds != nil ? 0 : (settings.reverb > 0 || settings.delay > 0 ? 2.0 : (settings.pitch != 0 ? 0.1 : 0))
         let total = length + AVAudioFramePosition(tail * rate)
+        var tone = VoiceToneDSP(rate: rate, channels: Int(channelCount), settings: settings)
         var dynamics = VoiceDynamics(sampleRate: rate, channels: Int(channelCount), settings: settings)
         var frames: AVAudioFramePosition = 0
         var retries = 0
@@ -465,9 +470,11 @@ final class VoiceStudioAudio: ObservableObject {
                         for i in 0..<Int(buffer.frameLength) {
                             out[0][i] = 0.5 * (leftRight[0][i] + leftRight[1][i])
                         }
+                        tone.process(mono)
                         dynamics.process(mono)
                         try output?.write(from: mono); try consume?(mono)
                     } else {
+                        tone.process(buffer)
                         dynamics.process(buffer)
                         try output?.write(from: buffer); try consume?(buffer)
                     }

@@ -71,7 +71,7 @@ with wave.open(str(original), "wb") as w:
         output += struct.pack("<h", value)
     w.writeframes(output)
 fixture = {"id":"1C4E9AB6-57C4-41A4-9C9C-385D05618A01",
-           "title":"Тестовый битбокс","fileName":original.name,
+           "title":"Проверка голоса","fileName":original.name,
            "kind":"voice","dateAdded":700000000.0,"duration":36.0}
 (p / "library.json").write_text(json.dumps({"tracks":[fixture],"playlists":[]},ensure_ascii=False))
 (Path(os.environ["WORK"]) / "source.sha256").write_text(hashlib.sha256(original.read_bytes()).hexdigest())
@@ -107,7 +107,7 @@ if manifest.exists():
     for record in walk(json.loads(manifest.read_text())):
         name = record.get("suggestedHumanReadableName", "")
         file = record.get("exportedFileName", "")
-        for prefix in ("00-context-menu","01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy"):
+        for prefix in ("00-context-menu","01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy","04-voice-studio-advanced"):
             if prefix in name and file.endswith(".png") and (folder/file).is_file():
                 shutil.copyfile(folder/file, root/(prefix+".png"))
 PY
@@ -139,7 +139,7 @@ original = next(t for t in tracks if t["id"].lower()=="1c4e9ab6-57c4-41a4-9c9c-3
 copy = next(t for t in tracks if t is not original)
 src = p/"Media"/original["fileName"]
 dst = p/"Media"/copy["fileName"]
-assert original["title"]=="Тестовый битбокс"
+assert original["title"]=="Проверка голоса"
 assert copy["title"] != original["title"]
 assert copy["id"] != original["id"] and copy["kind"] == original["kind"] == "voice"
 assert src != dst and dst.suffix.lower()==".wav" and dst.exists()

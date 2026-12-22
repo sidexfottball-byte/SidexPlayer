@@ -32,7 +32,7 @@ jobs:
       - name: Check offline voice effects against generated audio
         run: |
           set -o pipefail
-          swiftc -O -swift-version 5 SidexPlayer/VoiceStudioAudio.swift Tests/VoiceStudioDSPCheck.swift -o "$RUNNER_TEMP/voice-studio-check"
+          swiftc -O -swift-version 5 SidexPlayer/VoiceStudioAudio.swift SidexPlayer/VoiceToneDSP.swift Tests/VoiceStudioDSPCheck.swift Tests/VoiceToneChecks.swift -o "$RUNNER_TEMP/voice-studio-check"
           "$RUNNER_TEMP/voice-studio-check" | tee voice-dsp-report.txt
       - name: Verify and package
         run: |

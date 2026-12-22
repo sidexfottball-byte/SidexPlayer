@@ -39,6 +39,7 @@ struct VoiceStudioDSPCheck {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceStudioTest-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        try checkVoiceTone(in: dir)
         let source = dir.appendingPathComponent("dry.wav")
         try writeFixture(source, channels: 2)
         let original = try Data(contentsOf: source)
@@ -73,7 +74,7 @@ struct VoiceStudioDSPCheck {
         var blocks = 0, frames = 0
         var first: Double?, audible: Double?
         var peak: Float = 0, delta: Double = 0
-        let length = try VoiceStudioAudio.streamPreview(source: long, settings: .init(bass: 5, presence: 3, compression: 38, deEss: 18), startSeconds: 1) { b in
+        let length = try VoiceStudioAudio.streamPreview(source: long, settings: .init(bass: 5, presence: 3, compression: 38, deEss: 18, attack: 14, multiband: 12, saturation: 8, formant: 10), startSeconds: 1) { b in
             if first == nil { first = ProcessInfo.processInfo.systemUptime-now }
             guard let d = b.floatChannelData, b.frameLength > 0 else { throw TestError.assertion("No PCM") }
             for i in 0..<Int(b.frameLength) {
@@ -90,7 +91,7 @@ struct VoiceStudioDSPCheck {
         let monoOut = dir.appendingPathComponent("mono-processed.wav")
         try writeFixture(mono, channels: 1, high: true)
         _ = try VoiceStudioAudio.render(source: mono, to: monoOut,
-            settings: .init(bass: 8, presence: 3, compression: 65, deEss: 70, reverb: 24, delay: 16, pitch: -2))
+            settings: .init(bass: 8, presence: 3, compression: 65, deEss: 70, reverb: 24, delay: 16, pitch: -2, attack: 14, multiband: 18, saturation: 20, formant: 30))
         let (monoSamples, _, monoChannels) = try read(monoOut)
         try require(monoChannels == 1 && rms(monoSamples) > 0.001, "Mono recorder format failed")
         try require((monoSamples.map { abs($0) }.max() ?? 1) <= 0.893, "Mono limiter failed")
@@ -105,7 +106,7 @@ struct VoiceStudioDSPCheck {
             try aac.write(from: legacyBuffer)
         }
         let legacyOut = dir.appendingPathComponent("legacy-processed.wav")
-        _ = try VoiceStudioAudio.render(source: legacy, to: legacyOut, settings: .init(compression: 30))
+        _ = try VoiceStudioAudio.render(source: legacy, to: legacyOut, settings: .init(compression: 30, attack: 14, multiband: 20, saturation: 25, formant: 15))
         let (legacySamples, _, legacyChannels) = try read(legacyOut)
         try require(legacyChannels == 1 && rms(legacySamples) > 0.001, "Legacy m4a failed")
         try require(try Data(contentsOf: source) == original, "Original was changed")
