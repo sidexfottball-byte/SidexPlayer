@@ -58,7 +58,7 @@ media = p / "Media"
 media.mkdir(parents=True, exist_ok=True)
 original = media / "qa-beatbox-original.wav"
 rate = 44100
-frames = 8 * rate
+frames = 36 * rate
 with wave.open(str(original), "wb") as w:
     w.setparams((1, 2, rate, frames, "NONE", "not compressed"))
     output = bytearray()
@@ -72,7 +72,7 @@ with wave.open(str(original), "wb") as w:
     w.writeframes(output)
 fixture = {"id":"1C4E9AB6-57C4-41A4-9C9C-385D05618A01",
            "title":"Тестовый битбокс","fileName":original.name,
-           "kind":"voice","dateAdded":700000000.0,"duration":8.0}
+           "kind":"voice","dateAdded":700000000.0,"duration":36.0}
 (p / "library.json").write_text(json.dumps({"tracks":[fixture],"playlists":[]},ensure_ascii=False))
 (Path(os.environ["WORK"]) / "source.sha256").write_text(hashlib.sha256(original.read_bytes()).hexdigest())
 PY
@@ -107,10 +107,15 @@ if manifest.exists():
     for record in walk(json.loads(manifest.read_text())):
         name = record.get("suggestedHumanReadableName", "")
         file = record.get("exportedFileName", "")
-        for prefix in ("01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy"):
+        for prefix in ("00-context-menu","01-voice-studio-overview","02-voice-studio-effects","03-voice-studio-saved-copy"):
             if prefix in name and file.endswith(".png") and (folder/file).is_file():
                 shutil.copyfile(folder/file, root/(prefix+".png"))
 PY
+fi
+CONTAINER="$(xcrun simctl get_app_container "$UDID" com.sidex.player data)"
+if [ -f "$CONTAINER/Documents/voice-qa.log" ]; then
+  cp "$CONTAINER/Documents/voice-qa.log" "$ARTIFACTS/timings.txt"
+  cat "$ARTIFACTS/timings.txt"
 fi
 if [ "$RESULT" -ne 0 ]; then
   xcrun simctl io "$UDID" screenshot "$ARTIFACTS/failure-screen.png" || true
@@ -126,6 +131,9 @@ import json, os, hashlib, subprocess, wave, array
 from pathlib import Path
 p = Path(os.environ["CONTAINER"]) / "Documents"
 tracks = json.loads((p/"library.json").read_text())["tracks"]
+trace=(Path(os.environ["ARTIFACTS"])/"timings.txt").read_text().splitlines()
+assert len([l for l in trace if "wet.clock" in l]) >= 2, "Two wet auditions did not advance their hardware playback clock"
+assert any("dry.play" in l for l in trace), "No original audition"
 assert len(tracks)==2, f"Expected exactly two recordings, got {len(tracks)}"
 original = next(t for t in tracks if t["id"].lower()=="1c4e9ab6-57c4-41a4-9c9c-385d05618a01")
 copy = next(t for t in tracks if t is not original)
@@ -136,7 +144,7 @@ assert copy["title"] != original["title"]
 assert copy["id"] != original["id"] and copy["kind"] == original["kind"] == "voice"
 assert src != dst and dst.suffix.lower()==".wav" and dst.exists()
 assert hashlib.sha256(src.read_bytes()).hexdigest()==(Path(os.environ["WORK"])/"source.sha256").read_text()
-assert copy["duration"] >= 7.9
+assert copy["duration"] >= 35.9
 # Apple's afconvert handles both PCM and float WAV. Decode before checking
 # actual samples rather than relying on a changed header/hash alone.
 decoded = Path(os.environ["WORK"])/"decoded.wav"

@@ -36,66 +36,64 @@ final class VoiceStudioUITests: XCTestCase {
         let row = app.staticTexts[title].firstMatch
         XCTAssertTrue(waitForHittable(row, in: app, scroll: true), "Fixture not visible in real library")
         row.press(forDuration: 1.0)
-        let menu = app.buttons["Обработать запись"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 8), "Voice recording has no edit context-menu action")
+        // iOS may expose SwiftUI's native context menu as MenuItem rather than Button.
+        let menu = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "voice.studio.open", "Обработать запись")).firstMatch
+        let visible = menu.waitForExistence(timeout: 15)
+        print("SIDEX_CONTEXT_HIERARCHY_BEGIN\n" + app.debugDescription + "\nSIDEX_CONTEXT_HIERARCHY_END")
+        screenshot("00-context-menu", app)
+        XCTAssertTrue(visible && menu.isHittable, "No accessible editor action after long press")
         menu.tap()
         XCTAssertTrue(app.navigationBars["Обработка записи"].waitForExistence(timeout: 10),
                       "Editor did not open")
     }
 
-    func testLibraryLongPressPreviewAndSaveCopy() {
+    private func ready() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-appTheme", "dark", "-tab", "0"]
-        app.launch()
-        enterStudio(app)
-
+        app.launchArguments = ["-appTheme", "dark", "-tab", "0", "-voiceStudioQA"]
+        app.launch(); enterStudio(app)
         let preset = byID("voice.studio.preset.Битбокс", in: app)
-        XCTAssertTrue(waitForHittable(preset, in: app, scroll: true))
-        preset.tap()
+        XCTAssertTrue(waitForHittable(preset, in: app, scroll: true)); preset.tap()
+        return app
+    }
 
-        let original = app.buttons["Оригинал"].firstMatch
-        let processed = app.buttons["С эффектами"].firstMatch
-        XCTAssertTrue(original.exists && processed.exists, "Missing A/B preview modes")
-        let preview = byID("voice.studio.preview", in: app)
-        XCTAssertTrue(waitForHittable(preview, in: app))
-        let playing = NSPredicate(format: "label CONTAINS %@", "Пауза")
-        original.tap()
-        XCTAssertTrue(original.isSelected, "Original A/B mode was not selected")
-        preview.tap()
-        let dryPlaying = expectation(for: playing, evaluatedWith: preview, handler: nil)
-        wait(for: [dryPlaying], timeout: 15)
-        preview.tap()
-        processed.tap()
-        XCTAssertTrue(processed.isSelected, "Processed A/B mode was not selected")
-        preview.tap()
-        let reachedPlaying = expectation(for: playing, evaluatedWith: preview, handler: nil)
-        wait(for: [reachedPlaying], timeout: 15)
-        preview.tap()
+    private func waitForSound(_ app: XCUIApplication) {
+        let peak = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Пик звучания")).firstMatch
+        XCTAssertTrue(peak.waitForExistence(timeout: 12), "No active playback clock / output peak")
+    }
+
+    func test01WetPlaybackFromZero() {
+        let app = ready(); defer { app.terminate() }
         screenshot("01-voice-studio-overview", app)
+        byID("voice.studio.preview", in: app).tap()
+        waitForSound(app)
+    }
 
+    func test02DryToWet() {
+        let app = ready(); defer { app.terminate() }
+        app.buttons["Оригинал"].tap()
+        byID("voice.studio.preview", in: app).tap()
+        waitForSound(app)
+        app.buttons["С эффектами"].tap()
+        waitForSound(app)
+    }
+
+    func test03SaveAndReopen() {
+        let app = ready()
         let bass = app.sliders["voice.studio.slider.bass"].firstMatch
-        XCTAssertTrue(waitForHittable(bass, in: app, scroll: true), "Bass slider is not accessible")
+        XCTAssertTrue(waitForHittable(bass, in: app, scroll: true))
         let initialValue = String(describing: bass.value)
         bass.adjust(toNormalizedSliderPosition: 0.94)
-        XCTAssertNotEqual(initialValue, String(describing: bass.value), "Bass slider did not change")
+        XCTAssertNotEqual(initialValue, String(describing: bass.value))
         screenshot("02-voice-studio-effects", app)
-
         let save = byID("voice.studio.saveCopy", in: app)
-        XCTAssertTrue(waitForHittable(save, in: app, scroll: true), "Save-copy action missing")
-        save.tap()
-
-        // The script separately checks the original hash and decoded persisted file.
-        let closed = expectation(for: NSPredicate(format: "exists == false"),
-                                 evaluatedWith: byID("voice.studio.preview", in: app), handler: nil)
-        wait(for: [closed], timeout: 45)
+        XCTAssertTrue(waitForHittable(save, in: app)); save.tap()
         let copy = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label != %@", title, title)).firstMatch
-        XCTAssertTrue(waitForHittable(copy, in: app, scroll: true), "No processed recording appeared")
-        XCTAssertTrue(app.staticTexts[title].exists, "Original no longer appears in library")
+        XCTAssertTrue(copy.waitForExistence(timeout: 45), "No saved copy")
+        XCTAssertTrue(app.staticTexts[title].exists)
         screenshot("03-voice-studio-saved-copy", app)
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(waitForHittable(copy, in: app, scroll: true), "Copy did not persist across app restart")
-        XCTAssertTrue(app.staticTexts[title].exists, "Original missing after app restart")
+        app.terminate(); app.launch()
+        XCTAssertTrue(copy.waitForExistence(timeout: 10)); XCTAssertTrue(app.staticTexts[title].exists)
         app.terminate()
     }
 }

@@ -5,17 +5,17 @@ private enum TestError: Error { case assertion(String) }
 private func require(_ condition: Bool, _ message: String) throws {
     if !condition { throw TestError.assertion(message) }
 }
-private func writeFixture(_ url: URL, channels: AVAudioChannelCount, high: Bool = false) throws {
+private func writeFixture(_ url: URL, channels: AVAudioChannelCount, high: Bool = false, seconds: Double = 2) throws {
     let rate = 48000.0
     let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels)!
-    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96000)!
-    buffer.frameLength = 96000
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * rate))!
+    buffer.frameLength = buffer.frameCapacity
     for ch in 0..<Int(channels) {
         for i in 0..<Int(buffer.frameLength) {
             let time = Double(i) / rate
             let wave = high ? 0.75 * sin(time * 2 * .pi * 7600) :
                 0.48 * sin(time * 2 * .pi * 85) + 0.28 * sin(time * 2 * .pi * 3100) + 0.17 * sin(time * 2 * .pi * 7600)
-            buffer.floatChannelData![ch][i] = Float(time < 1.65 ? wave * (ch == 0 ? 1 : 0.45) : 0)
+            buffer.floatChannelData![ch][i] = Float(time < seconds - 0.35 ? wave * (ch == 0 ? 1 : 0.45) : 0)
         }
     }
     let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM,
@@ -65,6 +65,27 @@ struct VoiceStudioDSPCheck {
             try require(duration >= 1.99, "Unexpected truncation: " + name)
             print(name, "RMS difference:", difference, "sample peak:", maxPeak)
         }
+        // Measure the actual first processed samples, not button state.
+        let long = dir.appendingPathComponent("preview.wav")
+        try writeFixture(long, channels: 1, seconds: 14)
+        let dry = try read(long).0
+        let now = ProcessInfo.processInfo.systemUptime
+        var blocks = 0, frames = 0
+        var first: Double?, audible: Double?
+        var peak: Float = 0, delta: Double = 0
+        let length = try VoiceStudioAudio.streamPreview(source: long, settings: .init(bass: 5, presence: 3, compression: 38, deEss: 18), startSeconds: 1) { b in
+            if first == nil { first = ProcessInfo.processInfo.systemUptime-now }
+            guard let d = b.floatChannelData, b.frameLength > 0 else { throw TestError.assertion("No PCM") }
+            for i in 0..<Int(b.frameLength) {
+                let v = d[0][i]; if !v.isFinite { throw TestError.assertion("Nonfinite PCM") }
+                if audible == nil && abs(v)>0.001 { audible = ProcessInfo.processInfo.systemUptime-now }
+                peak = max(peak, abs(v)); let diff = Double(v - dry[48000+frames+i]); delta += diff*diff
+            }
+            blocks += 1; frames += Int(b.frameLength)
+        }
+        try require(frames == 576000 && abs(length - 12) < 0.001 && blocks > 1, "Not a streamed 12s clip")
+        try require(audible != nil && peak <= 0.893 && sqrt(delta/Double(frames))>0.001, "Invalid wet PCM")
+        print("PREVIEW 12s: firstPCM", first ?? -1, "firstAudible", audible ?? -1, "total", ProcessInfo.processInfo.systemUptime-now, "blocks", blocks, "sample peak", peak)
         let mono = dir.appendingPathComponent("mono.wav")
         let monoOut = dir.appendingPathComponent("mono-processed.wav")
         try writeFixture(mono, channels: 1, high: true)

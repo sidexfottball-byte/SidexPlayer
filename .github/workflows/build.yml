@@ -13,11 +13,13 @@ jobs:
     if: github.ref == 'refs/heads/qa/voice-studio-beatbox'
     runs-on: macos-26-intel
     timeout-minutes: 35
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: brew install xcodegen
+      - run: command -v xcodegen || brew install xcodegen
       - run: xcodegen generate
       - name: Compile for iPhone
         run: |
@@ -30,7 +32,7 @@ jobs:
       - name: Check offline voice effects against generated audio
         run: |
           set -o pipefail
-          swiftc -swift-version 5 SidexPlayer/VoiceStudioAudio.swift Tests/VoiceStudioDSPCheck.swift -o "$RUNNER_TEMP/voice-studio-check"
+          swiftc -O -swift-version 5 SidexPlayer/VoiceStudioAudio.swift Tests/VoiceStudioDSPCheck.swift -o "$RUNNER_TEMP/voice-studio-check"
           "$RUNNER_TEMP/voice-studio-check" | tee voice-dsp-report.txt
       - name: Verify and package
         run: |
@@ -46,14 +48,31 @@ jobs:
           name: SidexPlayer-Voice-Studio-test
           path: SidexPlayer-Voice-Studio-test.ipa
           if-no-files-found: error
-      - name: Check the real Library long-press path on iPhone simulator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-studio-dsp-evidence
+          path: voice-dsp-report.txt
+          if-no-files-found: warn
+  simulator:
+    if: github.ref == 'refs/heads/qa/voice-studio-beatbox'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: command -v xcodegen || brew install xcodegen
+      - name: Exercise playback and export in the app on iPhone simulator
         run: bash scripts/test-voice-studio-ui.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: voice-studio-test-evidence
+          name: voice-studio-ui-evidence
           path: |
-            voice-dsp-report.txt
             voice-studio-ui-artifacts/*.png
             voice-studio-ui-artifacts/*.txt
+            voice-studio-ui-artifacts/test.log
           if-no-files-found: warn

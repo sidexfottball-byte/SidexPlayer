@@ -96,6 +96,20 @@ private struct VoiceDynamics {
     }
 }
 
+private let voiceRenderLock = NSLock()
+
+/// Debug-only timestamps for the opt-in simulator fixture. Never records any audio.
+func voiceStudioTrace(_ value: String) {
+    #if DEBUG && os(iOS)
+    guard ProcessInfo.processInfo.arguments.contains("-voiceStudioQA"),
+          let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+    let file = dir.appendingPathComponent("voice-qa.log")
+    let line = Data((String(format: "%.3f", ProcessInfo.processInfo.systemUptime) + " " + value + "\n").utf8)
+    if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+    if let h = try? FileHandle(forWritingTo: file) { defer {try? h.close()}; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) }
+    #endif
+}
+
 @MainActor
 final class VoiceStudioAudio: ObservableObject {
     @Published private(set) var isPlaying = false
@@ -107,7 +121,16 @@ final class VoiceStudioAudio: ObservableObject {
     private var timer: Timer?
     private var worker: Task<Double, Error>?
     private var pending: Task<Void, Never>?
-    private var renderedURL: URL?
+    // Only the current bounded audition (12 seconds) can be queued.
+    private var live: AVAudioEngine?
+    private var voice: AVAudioPlayerNode?
+    private var queuedFrames: Int64 = 0
+    private var playedFrames: Int64 = 0
+    private var liveRate: Double = 48000
+    private var producerFinished = false
+    private var chunks: [(end: Int64, peak: Float)] = []
+    private var peakIndex = 0
+    private var monotonicStart = 0.0
     private var sourceURL: URL?
     private var settings = VoiceSettings.neutral
     private var original = false
@@ -147,6 +170,7 @@ final class VoiceStudioAudio: ObservableObject {
 
     private func rememberPosition() {
         if let player { position = previewStart + player.currentTime }
+        else if let node = voice, let anchor = node.lastRenderTime, let pt = node.playerTime(forNodeTime: anchor) { position = previewStart + min(Double(queuedFrames) / liveRate, max(0, Double(pt.sampleTime) / pt.sampleRate)) }
     }
 
     private func cancelRender() {
@@ -165,8 +189,12 @@ final class VoiceStudioAudio: ObservableObject {
         outputPeakDB = nil
         timer?.invalidate()
         timer = nil
-        if let file = renderedURL { try? FileManager.default.removeItem(at: file) }
-        renderedURL = nil
+        let previous = live
+        let previousNode = voice
+        live = nil; voice = nil
+        previous?.stop(); previousNode?.stop()
+        queuedFrames = 0; playedFrames = 0; producerFinished = false
+        chunks.removeAll(); peakIndex = 0
     }
 
     private func beginPreview(debounce: Bool) {
@@ -174,7 +202,8 @@ final class VoiceStudioAudio: ObservableObject {
         cancelRender()
         releasePlayer()
         errorText = nil
-        let duration = (try? AVAudioPlayer(contentsOf: source).duration) ?? 0
+        let input = try? AVAudioFile(forReading: source)
+        let duration = input.flatMap { $0.processingFormat.sampleRate > 0 ? Double($0.length) / $0.processingFormat.sampleRate : nil } ?? 0
         if position >= duration - 0.1 { position = 0 }
         let start = position
         if original {
@@ -185,35 +214,115 @@ final class VoiceStudioAudio: ObservableObject {
         isPreparing = true
         let token = generation
         let snapshot = settings
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sidex-preview-" + UUID().uuidString + ".wav")
+        previewStart = start
+        monotonicStart = ProcessInfo.processInfo.systemUptime
+        voiceStudioTrace("wet.intent")
         pending = Task { [weak self] in
             if debounce {
                 do { try await Task.sleep(nanoseconds: 300_000_000) }
                 catch { return }
             }
             guard let self, self.generation == token, !Task.isCancelled else { return }
-            let job = Task.detached(priority: .userInitiated) {
-                try Self.renderSegment(source: source, to: file, settings: snapshot, startSeconds: start, limitSeconds: 12)
+            // The producer sends PCM as soon as it exists, not after a full WAV
+            // has been encoded. FIFO main-queue delivery preserves sample order.
+            let job = Task.detached(priority: .userInitiated) { [weak self] in
+                do {
+                    let duration = try Self.streamPreview(source: source, settings: snapshot, startSeconds: start) { sourceBuffer in
+                        try Task.checkCancellation()
+                        guard let packet = AVAudioPCMBuffer(pcmFormat: sourceBuffer.format, frameCapacity: sourceBuffer.frameLength),
+                              let dst = packet.floatChannelData, let src = sourceBuffer.floatChannelData else { throw VoiceStudioFailure.format }
+                        packet.frameLength = sourceBuffer.frameLength
+                        var peak: Float = 0
+                        for c in 0..<Int(packet.format.channelCount) {
+                            let n = Int(packet.frameLength)
+                            memcpy(dst[c], src[c], n * MemoryLayout<Float>.stride)
+                            for i in 0..<n { peak = max(peak, abs(dst[c][i])) }
+                        }
+                        let packetPeak = peak
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.generation == token else { return }
+                            do { try self.queue(packet, peak: packetPeak, token: token) }
+                            catch { self.previewFailed(error) }
+                        }
+                    }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.generation == token else { return }
+                        self.producerFinished = true; self.worker = nil
+                        do {
+                            guard self.queuedFrames > 0 else { throw VoiceStudioFailure.empty }
+                            try self.startStreamIfReady(token: token)
+                            self.finishStreamIfDone(token: token)
+                        } catch { self.previewFailed(error) }
+                    }
+                    return duration
+                } catch {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.generation == token else { return }
+                        self.previewFailed(error)
+                    }
+                    throw error
+                }
             }
             self.worker = job
-            do {
-                _ = try await job.value
-                guard self.generation == token, !Task.isCancelled else {
-                    try? FileManager.default.removeItem(at: file)
-                    return
-                }
-                self.renderedURL = file
-                self.isPreparing = false
-                self.worker = nil
-                try self.playFile(file, position: 0, offset: start, limit: 12)
-            } catch {
-                try? FileManager.default.removeItem(at: file)
-                guard self.generation == token else { return }
-                self.isPreparing = false
-                self.worker = nil
-                if !(error is CancellationError) { self.errorText = error.localizedDescription }
+        }
+    }
+
+    private func previewFailed(_ error: Error) {
+        cancelRender(); releasePlayer()
+        if !(error is CancellationError) { errorText = error.localizedDescription }
+    }
+
+    private func queue(_ packet: AVAudioPCMBuffer, peak: Float, token: UUID) throws {
+        if live == nil {
+            voiceStudioTrace("wet.firstPCM")
+            let engine = AVAudioEngine(), node = AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: packet.format)
+            live = engine; voice = node; liveRate = packet.format.sampleRate
+        }
+        let count = Int64(packet.frameLength)
+        queuedFrames += count
+        chunks.append((queuedFrames, peak))
+        voice?.scheduleBuffer(packet, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.generation == token else { return }
+                self.playedFrames += count
+                self.finishStreamIfDone(token: token)
             }
         }
+        try startStreamIfReady(token: token)
+    }
+
+    private func startStreamIfReady(token: UUID) throws {
+        guard !isPlaying, let engine = live, let node = voice,
+              producerFinished || Double(queuedFrames) >= liveRate * 0.28 else { return }
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default)
+        try session.setActive(true)
+        #endif
+        engine.prepare(); try engine.start(); node.play()
+        isPreparing = false; isPlaying = true
+        voiceStudioTrace("wet.play delay=" + String(format: "%.3f", ProcessInfo.processInfo.systemUptime - monotonicStart))
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == token, let node = self.voice, node.isPlaying,
+                      let t = node.lastRenderTime, let pt = node.playerTime(forNodeTime: t),
+                      pt.sampleTime > 0, !self.chunks.isEmpty else { return }
+                let frame = Int64(Double(pt.sampleTime) / pt.sampleRate * self.liveRate)
+                while self.peakIndex + 1 < self.chunks.count && self.chunks[self.peakIndex].end < frame { self.peakIndex += 1 }
+                let power = 20 * log10f(max(0.00000001, self.chunks[self.peakIndex].peak))
+                if self.outputPeakDB == nil { voiceStudioTrace("wet.clock frames=" + String(frame) + " peak=" + String(power)) }
+                self.outputPeakDB = power
+            }
+        }
+    }
+
+    private func finishStreamIfDone(token: UUID) {
+        guard producerFinished, queuedFrames > 0, playedFrames >= queuedFrames, generation == token else { return }
+        position = previewStart + Double(queuedFrames) / liveRate
+        releasePlayer()
     }
 
     private func playFile(_ url: URL, position: Double, offset: Double, limit: Double) throws {
@@ -232,9 +341,11 @@ final class VoiceStudioAudio: ObservableObject {
         previewStart = offset
         isPlaying = true
         timer?.invalidate()
+        let token = generation
+        voiceStudioTrace("dry.play")
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.isPlaying, let p = self.player else { return }
+                guard let self, self.generation == token, self.isPlaying, let p = self.player else { return }
                 if !p.isPlaying || p.currentTime >= end {
                     self.position = offset + end
                     self.releasePlayer()
@@ -249,14 +360,22 @@ final class VoiceStudioAudio: ObservableObject {
     /// Entire recording for export. The preview uses the same graph with a
     /// short window of the source; memory usage is bounded in both cases.
     nonisolated static func render(source: URL, to dest: URL, settings: VoiceSettings) throws -> Double {
-        try renderSegment(source: source, to: dest, settings: settings, startSeconds: 0, limitSeconds: nil)
+        try renderSegment(source: source, to: dest, settings: settings, startSeconds: 0, limitSeconds: nil, consume: nil)
     }
 
-    private nonisolated static func renderSegment(source: URL, to dest: URL, settings: VoiceSettings,
-                                                   startSeconds: Double, limitSeconds: Double?) throws -> Double {
+    nonisolated static func streamPreview(source: URL, settings: VoiceSettings, startSeconds: Double,
+                                          consume: @escaping (AVAudioPCMBuffer) throws -> Void) throws -> Double {
+        try renderSegment(source: source, to: nil, settings: settings, startSeconds: startSeconds, limitSeconds: 12, consume: consume)
+    }
+
+    private nonisolated static func renderSegment(source: URL, to dest: URL?, settings: VoiceSettings,
+                                                   startSeconds: Double, limitSeconds: Double?,
+                                                   consume: ((AVAudioPCMBuffer) throws -> Void)?) throws -> Double {
         try Task.checkCancellation()
-        guard source.standardizedFileURL != dest.standardizedFileURL,
-              !FileManager.default.fileExists(atPath: dest.path) else { throw VoiceStudioFailure.destination }
+        voiceRenderLock.lock(); defer { voiceRenderLock.unlock() }; try Task.checkCancellation()
+        if let dest, source.standardizedFileURL == dest.standardizedFileURL || FileManager.default.fileExists(atPath: dest.path) {
+            throw VoiceStudioFailure.destination
+        }
         let input = try AVAudioFile(forReading: source)
         guard input.length > 0 else { throw VoiceStudioFailure.empty }
         let rate = input.processingFormat.sampleRate
@@ -270,42 +389,43 @@ final class VoiceStudioAudio: ObservableObject {
         let length = limitSeconds.map { min(input.length - start, AVAudioFramePosition($0 * rate)) } ?? input.length
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
-        let pitch = AVAudioUnitTimePitch()
-        pitch.rate = 1
-        pitch.pitch = Float(min(12, max(-12, settings.pitch)) * 100)
-        pitch.bypass = settings.pitch == 0
-        let eq = AVAudioUnitEQ(numberOfBands: 2)
-        let bass = eq.bands[0]
-        bass.filterType = .lowShelf
-        bass.frequency = 140
-        bass.gain = Float(min(12, max(-12, settings.bass)))
-        bass.bypass = settings.bass == 0
-        let presence = eq.bands[1]
-        presence.filterType = .highShelf
-        presence.frequency = 2600
-        presence.gain = Float(min(12, max(-12, settings.presence)))
-        presence.bypass = settings.presence == 0
-        let echo = AVAudioUnitDelay()
-        echo.delayTime = 0.21
-        echo.feedback = 27
-        echo.lowPassCutoff = 5200
-        echo.wetDryMix = Float(min(100, max(0, settings.delay))) * 0.65
-        echo.bypass = settings.delay == 0
-        let space = AVAudioUnitReverb()
-        space.loadFactoryPreset(.mediumRoom)
-        space.wetDryMix = Float(min(100, max(0, settings.reverb))) * 0.65
-        space.bypass = settings.reverb == 0
-        // The system reverb may reject a mono bus with a non-catchable NSException.
-        // Explicitly adapt all sources to standard stereo before the effect chain.
-        // Keep the player's source format and fold the result back to mono for mono files.
         let inputMixer = AVAudioMixerNode()
-        for effect in [node as AVAudioNode, inputMixer, pitch, eq, echo, space] { engine.attach(effect) }
+        engine.attach(node); engine.attach(inputMixer)
         engine.connect(node, to: inputMixer, format: format)
-        engine.connect(inputMixer, to: pitch, format: fxFormat)
-        engine.connect(pitch, to: eq, format: fxFormat)
-        engine.connect(eq, to: echo, format: fxFormat)
-        engine.connect(echo, to: space, format: fxFormat)
-        engine.connect(space, to: engine.mainMixerNode, format: fxFormat)
+        var tailNode: AVAudioNode = inputMixer
+        func append(_ unit: AVAudioUnit) {
+            engine.attach(unit)
+            engine.connect(tailNode, to: unit, format: fxFormat)
+            tailNode = unit
+        }
+        if settings.pitch != 0 {
+            let pitch = AVAudioUnitTimePitch()
+            pitch.rate = 1; pitch.pitch = Float(min(12, max(-12, settings.pitch)) * 100)
+            append(pitch)
+        }
+        if settings.bass != 0 || settings.presence != 0 {
+            let eq = AVAudioUnitEQ(numberOfBands: 2)
+            let bass = eq.bands[0]
+            bass.filterType = .lowShelf; bass.frequency = 140
+            bass.gain = Float(min(12, max(-12, settings.bass))); bass.bypass = settings.bass == 0
+            let presence = eq.bands[1]
+            presence.filterType = .highShelf; presence.frequency = 2600
+            presence.gain = Float(min(12, max(-12, settings.presence))); presence.bypass = settings.presence == 0
+            append(eq)
+        }
+        if settings.delay > 0 {
+            let echo = AVAudioUnitDelay()
+            echo.delayTime = 0.21; echo.feedback = 27; echo.lowPassCutoff = 5200
+            echo.wetDryMix = Float(min(100, max(0, settings.delay))) * 0.65
+            append(echo)
+        }
+        if settings.reverb > 0 {
+            let space = AVAudioUnitReverb()
+            space.loadFactoryPreset(.mediumRoom)
+            space.wetDryMix = Float(min(100, max(0, settings.reverb))) * 0.65
+            append(space)
+        }
+        engine.connect(tailNode, to: engine.mainMixerNode, format: fxFormat)
         try engine.enableManualRenderingMode(.offline, format: fxFormat, maximumFrameCount: 4096)
         defer { node.stop(); engine.stop() }
         if limitSeconds == nil {
@@ -315,20 +435,20 @@ final class VoiceStudioAudio: ObservableObject {
         }
         try engine.start()
         node.play()
-        let tail = settings.reverb > 0 || settings.delay > 0 ? 2.0 : (settings.pitch != 0 ? 0.1 : 0)
+        let tail = limitSeconds != nil ? 0 : (settings.reverb > 0 || settings.delay > 0 ? 2.0 : (settings.pitch != 0 ? 0.1 : 0))
         let total = length + AVAudioFramePosition(tail * rate)
         var dynamics = VoiceDynamics(sampleRate: rate, channels: Int(channelCount), settings: settings)
         var frames: AVAudioFramePosition = 0
         var retries = 0
         do {
-            let output = try AVAudioFile(forWriting: dest, settings: [
+            let output = try dest.map { try AVAudioFile(forWriting: $0, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: rate,
                 AVNumberOfChannelsKey: channelCount,
                 AVLinearPCMBitDepthKey: 24,
                 AVLinearPCMIsFloatKey: false,
                 AVLinearPCMIsBigEndianKey: false
-            ])
+            ]) }
             while frames < total {
                 try Task.checkCancellation()
                 let count = AVAudioFrameCount(min(total - frames, 4096))
@@ -346,10 +466,10 @@ final class VoiceStudioAudio: ObservableObject {
                             out[0][i] = 0.5 * (leftRight[0][i] + leftRight[1][i])
                         }
                         dynamics.process(mono)
-                        try output.write(from: mono)
+                        try output?.write(from: mono); try consume?(mono)
                     } else {
                         dynamics.process(buffer)
-                        try output.write(from: buffer)
+                        try output?.write(from: buffer); try consume?(buffer)
                     }
                     frames += AVAudioFramePosition(buffer.frameLength)
                 case .cannotDoInCurrentContext, .insufficientDataFromInputNode:
@@ -364,7 +484,7 @@ final class VoiceStudioAudio: ObservableObject {
             try Task.checkCancellation()
             return Double(frames) / rate
         } catch {
-            try? FileManager.default.removeItem(at: dest)
+            if let dest { try? FileManager.default.removeItem(at: dest) }
             throw error
         }
     }
